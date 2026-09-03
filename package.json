@@ -1,0 +1,20 @@
+{
+  "name": "schoolos",
+  "private": true,
+  "description": "SchoolOS — mobile-only school management platform",
+  "workspaces": [
+    "apps/api",
+    "apps/mobile",
+    "packages/shared"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @schoolos/api",
+    "dev:mobile": "npm run start -w @schoolos/mobile",
+    "db:up": "docker compose up -d db",
+    "db:migrate": "npm run prisma:migrate -w @schoolos/api",
+    "db:seed": "npm run prisma:seed -w @schoolos/api"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}

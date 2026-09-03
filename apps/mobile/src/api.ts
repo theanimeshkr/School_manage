@@ -1,0 +1,566 @@
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://127.0.0.1:4000";
+
+export type SessionPayload = {
+  accessToken: string;
+  refreshToken: string;
+  membership: {
+    membershipId: string;
+    schoolId: string;
+    schoolName: string;
+    schoolCode: string;
+    timezone: string;
+    role: "STUDENT" | "TEACHER" | "ADMIN";
+  };
+};
+
+async function request(path: string, init: RequestInit = {}, accessToken?: string) {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message = data?.error?.message ?? "Request failed";
+    throw new Error(message);
+  }
+  return data;
+}
+
+export const api = {
+  requestOtp: (mobileNumber: string) =>
+    request("/api/v1/auth/otp/request", {
+      method: "POST",
+      body: JSON.stringify({ mobileNumber }),
+    }) as Promise<{ message: string; devOtp?: string }>,
+
+  verifyOtp: (mobileNumber: string, code: string) =>
+    request("/api/v1/auth/otp/verify", {
+      method: "POST",
+      body: JSON.stringify({ mobileNumber, code }),
+    }) as Promise<{
+      memberships: SessionPayload["membership"][];
+      session: SessionPayload | null;
+      pickToken: string | null;
+    }>,
+
+  selectMembership: (pickToken: string, membershipId: string) =>
+    request("/api/v1/auth/session/select", {
+      method: "POST",
+      body: JSON.stringify({ pickToken, membershipId }),
+    }) as Promise<{ session: SessionPayload }>,
+
+  refresh: (refreshToken: string) =>
+    request("/api/v1/auth/refresh", {
+      method: "POST",
+      body: JSON.stringify({ refreshToken }),
+    }) as Promise<{ session: SessionPayload }>,
+
+  me: (accessToken: string) => request("/api/v1/auth/me", { method: "GET" }, accessToken),
+
+  logout: (accessToken: string, refreshToken: string) =>
+    request(
+      "/api/v1/auth/logout",
+      { method: "POST", body: JSON.stringify({ refreshToken }) },
+      accessToken,
+    ),
+
+  get: (path: string, accessToken: string) => request(path, { method: "GET" }, accessToken),
+
+  post: (path: string, body: unknown, accessToken: string) =>
+    request(path, { method: "POST", body: JSON.stringify(body) }, accessToken),
+
+  adminDashboard: (accessToken: string) =>
+    request("/api/v1/admin/dashboard", { method: "GET" }, accessToken) as Promise<{
+      dashboard: import("./types/admin").AdminDashboard;
+    }>,
+
+  teacherDashboard: (accessToken: string) =>
+    request("/api/v1/teacher/dashboard", { method: "GET" }, accessToken) as Promise<{
+      dashboard: import("./types/teacher").TeacherDashboard;
+    }>,
+
+  listStudents: (
+    accessToken: string,
+    params: {
+      q?: string;
+      classId?: string;
+      sectionId?: string;
+      status?: "ACTIVE" | "INACTIVE";
+      cursor?: string;
+      take?: number;
+    } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (params.q) query.set("q", params.q);
+    if (params.classId) query.set("classId", params.classId);
+    if (params.sectionId) query.set("sectionId", params.sectionId);
+    if (params.status) query.set("status", params.status);
+    if (params.cursor) query.set("cursor", params.cursor);
+    if (params.take) query.set("take", String(params.take));
+    const qs = query.toString();
+    return request(
+      `/api/v1/students${qs ? `?${qs}` : ""}`,
+      { method: "GET" },
+      accessToken,
+    ) as Promise<{
+      students: import("./types/student").StudentListItem[];
+      nextCursor: string | null;
+    }>;
+  },
+
+  listClasses: (accessToken: string, params: { status?: "ACTIVE" | "INACTIVE" | "ALL" } = {}) => {
+    const q = new URLSearchParams();
+    if (params.status) q.set("status", params.status);
+    const suffix = q.toString() ? `?${q.toString()}` : "";
+    return request(`/api/v1/classes${suffix}`, { method: "GET" }, accessToken) as Promise<{
+      classes: import("./types/student").ClassOption[];
+    }>;
+  },
+
+  listManagedClasses: (accessToken: string) =>
+    request("/api/v1/classes?status=ALL", { method: "GET" }, accessToken) as Promise<{
+      classes: import("./types/catalog").CatalogClass[];
+    }>,
+
+  getClass: (accessToken: string, classId: string) =>
+    request(`/api/v1/classes/${classId}`, { method: "GET" }, accessToken) as Promise<{
+      class: import("./types/catalog").CatalogClass;
+    }>,
+
+  createClass: (accessToken: string, body: { name: string }) =>
+    request("/api/v1/classes", { method: "POST", body: JSON.stringify(body) }, accessToken) as Promise<{
+      class: import("./types/catalog").CatalogClass;
+    }>,
+
+  updateClass: (accessToken: string, classId: string, body: { name?: string }) =>
+    request(`/api/v1/classes/${classId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ class: import("./types/catalog").CatalogClass }>,
+
+  setClassStatus: (accessToken: string, classId: string, status: "ACTIVE" | "INACTIVE") =>
+    request(`/api/v1/classes/${classId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }, accessToken) as Promise<{ class: import("./types/catalog").CatalogClass }>,
+
+  listClassSections: (accessToken: string, classId: string) =>
+    request(`/api/v1/classes/${classId}/sections`, { method: "GET" }, accessToken) as Promise<{
+      sections: import("./types/catalog").CatalogSection[];
+    }>,
+
+  createSection: (accessToken: string, classId: string, body: { name: string }) =>
+    request(`/api/v1/classes/${classId}/sections`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ section: import("./types/catalog").CatalogSection }>,
+
+  getSection: (accessToken: string, sectionId: string) =>
+    request(`/api/v1/sections/${sectionId}`, { method: "GET" }, accessToken) as Promise<{
+      section: import("./types/catalog").CatalogSection;
+    }>,
+
+  updateSection: (accessToken: string, sectionId: string, body: { name?: string }) =>
+    request(`/api/v1/sections/${sectionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ section: import("./types/catalog").CatalogSection }>,
+
+  setSectionStatus: (accessToken: string, sectionId: string, status: "ACTIVE" | "INACTIVE") =>
+    request(`/api/v1/sections/${sectionId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }, accessToken) as Promise<{ section: import("./types/catalog").CatalogSection }>,
+
+  getStudent: (accessToken: string, studentId: string) =>
+    request(`/api/v1/students/${studentId}`, { method: "GET" }, accessToken) as Promise<{
+      student: import("./types/student").StudentDetails;
+    }>,
+
+  listAcademicYears: (
+    accessToken: string,
+    params: { status?: "PLANNING" | "ACTIVE" | "CLOSED" | "ALL" } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set("status", params.status);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request(`/api/v1/academic-years${suffix}`, { method: "GET" }, accessToken) as Promise<{
+      academicYears: import("./types/academic").AcademicYear[];
+    }>;
+  },
+
+  getAcademicYear: (accessToken: string, academicYearId: string) =>
+    request(`/api/v1/academic-years/${academicYearId}`, { method: "GET" }, accessToken) as Promise<{
+      academicYear: import("./types/academic").AcademicYear;
+    }>,
+
+  createAcademicYear: (
+    accessToken: string,
+    body: { name: string; startDate: string; endDate: string },
+  ) =>
+    request(
+      "/api/v1/academic-years",
+      { method: "POST", body: JSON.stringify(body) },
+      accessToken,
+    ) as Promise<{ academicYear: import("./types/academic").AcademicYear }>,
+
+  updateAcademicYear: (
+    accessToken: string,
+    academicYearId: string,
+    body: { name?: string; startDate?: string; endDate?: string },
+  ) =>
+    request(
+      `/api/v1/academic-years/${academicYearId}`,
+      { method: "PATCH", body: JSON.stringify(body) },
+      accessToken,
+    ) as Promise<{ academicYear: import("./types/academic").AcademicYear }>,
+
+  setAcademicYearStatus: (
+    accessToken: string,
+    academicYearId: string,
+    status: "ACTIVE" | "CLOSED",
+  ) =>
+    request(
+      `/api/v1/academic-years/${academicYearId}/status`,
+      { method: "PATCH", body: JSON.stringify({ status }) },
+      accessToken,
+    ) as Promise<{ academicYear: import("./types/academic").AcademicYear }>,
+
+  createStudent: (
+    accessToken: string,
+    body: {
+      fullName: string;
+      admissionNumber: string;
+      mobileNumber: string;
+      academicYearId: string;
+      classId: string;
+      sectionId: string;
+      dateOfBirth?: string;
+      gender?: string;
+    },
+  ) =>
+    request("/api/v1/students", { method: "POST", body: JSON.stringify(body) }, accessToken) as Promise<{
+      student: import("./types/student").StudentDetails;
+    }>,
+
+  updateStudent: (
+    accessToken: string,
+    studentId: string,
+    body: { fullName?: string; dateOfBirth?: string | null; gender?: string | null },
+  ) =>
+    request(`/api/v1/students/${studentId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ student: import("./types/student").StudentDetails }>,
+
+  changeStudentMobile: (accessToken: string, studentId: string, mobileNumber: string) =>
+    request(
+      `/api/v1/students/${studentId}/mobile`,
+      { method: "PATCH", body: JSON.stringify({ mobileNumber }) },
+      accessToken,
+    ) as Promise<{ student: import("./types/student").StudentDetails }>,
+
+  setStudentStatus: (
+    accessToken: string,
+    studentId: string,
+    status: "ACTIVE" | "INACTIVE",
+  ) =>
+    request(
+      `/api/v1/students/${studentId}/status`,
+      { method: "PATCH", body: JSON.stringify({ status }) },
+      accessToken,
+    ) as Promise<{ student: import("./types/student").StudentDetails }>,
+
+  listStudentEnrollments: (accessToken: string, studentId: string) =>
+    request(`/api/v1/students/${studentId}/enrollments`, {}, accessToken) as Promise<{
+      student: { id: string; fullName: string };
+      enrollments: import("./types/student").EnrollmentHistoryItem[];
+    }>,
+
+  transferStudent: (
+    accessToken: string,
+    studentId: string,
+    body: {
+      academicYearId: string;
+      classId: string;
+      sectionId: string;
+      effectiveDate: string;
+    },
+  ) =>
+    request(
+      `/api/v1/students/${studentId}/transfer`,
+      { method: "POST", body: JSON.stringify(body) },
+      accessToken,
+    ) as Promise<{ student: import("./types/student").StudentDetails }>,
+
+  listTeachers: (
+    accessToken: string,
+    params: {
+      q?: string;
+      status?: "ACTIVE" | "INACTIVE";
+      cursor?: string;
+      take?: number;
+    } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (params.q) query.set("q", params.q);
+    if (params.status) query.set("status", params.status);
+    if (params.cursor) query.set("cursor", params.cursor);
+    if (params.take) query.set("take", String(params.take));
+    const qs = query.toString();
+    return request(`/api/v1/teachers${qs ? `?${qs}` : ""}`, { method: "GET" }, accessToken) as Promise<{
+      teachers: import("./types/teacher").TeacherListItem[];
+      nextCursor: string | null;
+    }>;
+  },
+
+  getTeacher: (accessToken: string, teacherId: string) =>
+    request(`/api/v1/teachers/${teacherId}`, { method: "GET" }, accessToken) as Promise<{
+      teacher: import("./types/teacher").TeacherDetails;
+    }>,
+
+  createTeacher: (
+    accessToken: string,
+    body: {
+      fullName: string;
+      mobileNumber: string;
+      employeeNumber?: string;
+      dateOfBirth?: string;
+      gender?: string;
+    },
+  ) =>
+    request("/api/v1/teachers", { method: "POST", body: JSON.stringify(body) }, accessToken) as Promise<{
+      teacher: import("./types/teacher").TeacherDetails;
+    }>,
+
+  updateTeacher: (
+    accessToken: string,
+    teacherId: string,
+    body: {
+      fullName?: string;
+      employeeNumber?: string | null;
+      dateOfBirth?: string | null;
+      gender?: string | null;
+    },
+  ) =>
+    request(`/api/v1/teachers/${teacherId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ teacher: import("./types/teacher").TeacherDetails }>,
+
+  changeTeacherMobile: (accessToken: string, teacherId: string, mobileNumber: string) =>
+    request(
+      `/api/v1/teachers/${teacherId}/mobile`,
+      { method: "PATCH", body: JSON.stringify({ mobileNumber }) },
+      accessToken,
+    ) as Promise<{ teacher: import("./types/teacher").TeacherDetails }>,
+
+  setTeacherStatus: (
+    accessToken: string,
+    teacherId: string,
+    status: "ACTIVE" | "INACTIVE",
+  ) =>
+    request(
+      `/api/v1/teachers/${teacherId}/status`,
+      { method: "PATCH", body: JSON.stringify({ status }) },
+      accessToken,
+    ) as Promise<{ teacher: import("./types/teacher").TeacherDetails }>,
+
+  listSubjects: (
+    accessToken: string,
+    params: { q?: string; status?: "ACTIVE" | "INACTIVE" | "ALL" } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (params.q) query.set("q", params.q);
+    if (params.status) query.set("status", params.status);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request(`/api/v1/subjects${suffix}`, { method: "GET" }, accessToken) as Promise<{
+      subjects: import("./types/subject").CatalogSubject[];
+    }>;
+  },
+
+  getSubject: (accessToken: string, subjectId: string) =>
+    request(`/api/v1/subjects/${subjectId}`, { method: "GET" }, accessToken) as Promise<{
+      subject: import("./types/subject").CatalogSubject;
+    }>,
+
+  createSubject: (accessToken: string, body: { name: string; code: string }) =>
+    request("/api/v1/subjects", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ subject: import("./types/subject").CatalogSubject }>,
+
+  updateSubject: (
+    accessToken: string,
+    subjectId: string,
+    body: { name?: string; code?: string },
+  ) =>
+    request(`/api/v1/subjects/${subjectId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ subject: import("./types/subject").CatalogSubject }>,
+
+  setSubjectStatus: (
+    accessToken: string,
+    subjectId: string,
+    status: "ACTIVE" | "INACTIVE",
+  ) =>
+    request(`/api/v1/subjects/${subjectId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }, accessToken) as Promise<{ subject: import("./types/subject").CatalogSubject }>,
+
+  listTeacherAssignments: (accessToken: string, teacherId: string) =>
+    request(`/api/v1/teachers/${teacherId}/assignments`, { method: "GET" }, accessToken) as Promise<{
+      assignments: import("./types/teacher").TeacherAssignment[];
+    }>,
+
+  addTeacherAssignment: (
+    accessToken: string,
+    teacherId: string,
+    body: { academicYearId: string; classId: string; sectionId: string; subjectId: string },
+  ) =>
+    request("/api/v1/teacher-assignments", {
+      method: "POST",
+      body: JSON.stringify({ teacherId, ...body }),
+    }, accessToken) as Promise<{
+      assignment: import("./types/teacher").TeacherAssignment;
+      teacher: import("./types/teacher").TeacherDetails;
+    }>,
+
+  removeTeacherAssignment: (accessToken: string, teacherId: string, assignmentId: string) =>
+    request(`/api/v1/teachers/${teacherId}/assignments/${assignmentId}`, {
+      method: "DELETE",
+    }, accessToken) as Promise<{ teacher: import("./types/teacher").TeacherDetails }>,
+
+  listAttendanceClasses: (
+    accessToken: string,
+    params: { academicYearId?: string } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (params.academicYearId) query.set("academicYearId", params.academicYearId);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request(`/api/v1/attendance/classes${suffix}`, { method: "GET" }, accessToken) as Promise<{
+      today: string;
+      classes: import("./types/attendance").AttendanceClassOption[];
+    }>;
+  },
+
+  getAttendanceSheet: (
+    accessToken: string,
+    params: { academicYearId: string; classId: string; sectionId: string; date: string },
+  ) => {
+    const query = new URLSearchParams(params);
+    return request(`/api/v1/attendance/sheet?${query.toString()}`, { method: "GET" }, accessToken) as Promise<{
+      sheet: import("./types/attendance").AttendanceSheet;
+    }>;
+  },
+
+  saveAttendanceSheet: (
+    accessToken: string,
+    body: {
+      academicYearId: string;
+      classId: string;
+      sectionId: string;
+      date: string;
+      records: Array<{ studentId: string; status: "PRESENT" | "ABSENT" | "LATE" | "EXCUSED" }>;
+    },
+  ) =>
+    request("/api/v1/attendance/sheet", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ sheet: import("./types/attendance").AttendanceSheet }>,
+
+  listPeriods: (accessToken: string, params: { status?: "ACTIVE" | "INACTIVE" | "ALL" } = {}) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set("status", params.status);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request(`/api/v1/periods${suffix}`, { method: "GET" }, accessToken) as Promise<{
+      periods: import("./types/timetable").PeriodDefinition[];
+    }>;
+  },
+
+  getPeriod: (accessToken: string, periodId: string) =>
+    request(`/api/v1/periods/${periodId}`, { method: "GET" }, accessToken) as Promise<{
+      period: import("./types/timetable").PeriodDefinition;
+    }>,
+
+  createPeriod: (
+    accessToken: string,
+    body: { name: string; startTime: string; endTime: string; periodNumber?: number },
+  ) =>
+    request("/api/v1/periods", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ period: import("./types/timetable").PeriodDefinition }>,
+
+  updatePeriod: (
+    accessToken: string,
+    periodId: string,
+    body: { name?: string; startTime?: string; endTime?: string; periodNumber?: number },
+  ) =>
+    request(`/api/v1/periods/${periodId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ period: import("./types/timetable").PeriodDefinition }>,
+
+  setPeriodStatus: (accessToken: string, periodId: string, status: "ACTIVE" | "INACTIVE") =>
+    request(`/api/v1/periods/${periodId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }, accessToken) as Promise<{ period: import("./types/timetable").PeriodDefinition }>,
+
+  listTimetableAssignments: (accessToken: string, academicYearId: string, sectionId: string) => {
+    const query = new URLSearchParams({ academicYearId, sectionId });
+    return request(`/api/v1/timetable/assignments?${query.toString()}`, { method: "GET" }, accessToken) as Promise<{
+      assignments: import("./types/timetable").TimetableAssignmentOption[];
+    }>;
+  },
+
+  getMyTimetable: (accessToken: string, academicYearId?: string) => {
+    const query = academicYearId ? `?academicYearId=${academicYearId}` : "";
+    return request(`/api/v1/timetable/me${query}`, { method: "GET" }, accessToken) as Promise<{
+      timetable: import("./types/timetable").TimetableView;
+    }>;
+  },
+
+  getSectionTimetable: (accessToken: string, sectionId: string, academicYearId: string) =>
+    request(
+      `/api/v1/timetable/section/${sectionId}?academicYearId=${academicYearId}`,
+      { method: "GET" },
+      accessToken,
+    ) as Promise<{ timetable: import("./types/timetable").TimetableView }>,
+
+  createTimetableSlot: (
+    accessToken: string,
+    body: {
+      academicYearId: string;
+      teacherAssignmentId: string;
+      periodId: string;
+      weekday: import("./types/timetable").Weekday;
+    },
+  ) =>
+    request("/api/v1/timetable", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ slot: import("./types/timetable").TimetableSlot }>,
+
+  updateTimetableSlot: (
+    accessToken: string,
+    slotId: string,
+    body: {
+      teacherAssignmentId?: string;
+      periodId?: string;
+      weekday?: import("./types/timetable").Weekday;
+    },
+  ) =>
+    request(`/api/v1/timetable/${slotId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ slot: import("./types/timetable").TimetableSlot }>,
+
+  deleteTimetableSlot: (accessToken: string, slotId: string) =>
+    request(`/api/v1/timetable/${slotId}`, { method: "DELETE" }, accessToken),
+};

@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "SchoolOS",
+    "slug": "schoolos",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "schoolos",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#0F172A"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.schoolos.app"
+    },
+    "android": {
+      "package": "com.schoolos.app"
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
+  }
+}
