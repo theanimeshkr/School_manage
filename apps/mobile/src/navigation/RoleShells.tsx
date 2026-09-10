@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { HomeScreen, PlaceholderScreen } from "../screens/HomeScreen";
+import { StudentAttendanceScreen } from "../screens/student/StudentAttendanceScreen";
 import { TeacherAttendanceClassesScreen } from "../screens/teacher/TeacherAttendanceClassesScreen";
 import { TeacherAttendanceSheetScreen } from "../screens/teacher/TeacherAttendanceSheetScreen";
 import { TeacherDashboardScreen } from "../screens/teacher/TeacherDashboardScreen";
@@ -241,7 +242,9 @@ export function StudentShell({ onLogout }: { onLogout: () => void }) {
         {() => <HomeScreen title="Student home" role="STUDENT" onLogout={onLogout} />}
       </Tab.Screen>
       <Tab.Screen name="Timetable">{() => <MyTimetableScreen variant="student" />}</Tab.Screen>
-      <Tab.Screen name="Attendance">{() => <PlaceholderScreen label="My attendance" />}</Tab.Screen>
+      <Tab.Screen name="Attendance" options={{ title: "Attendance" }}>
+        {() => <StudentAttendanceScreen />}
+      </Tab.Screen>
       <Tab.Screen name="Work">{() => <PlaceholderScreen label="Assignments" />}</Tab.Screen>
       <Tab.Screen name="Results">{() => <PlaceholderScreen label="Results" />}</Tab.Screen>
     </Tab.Navigator>

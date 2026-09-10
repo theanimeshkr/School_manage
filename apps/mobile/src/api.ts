@@ -473,6 +473,12 @@ export const api = {
       body: JSON.stringify(body),
     }, accessToken) as Promise<{ sheet: import("./types/attendance").AttendanceSheet }>,
 
+  /** Own attendance only — school/student resolved from the access token. */
+  getMyAttendance: (accessToken: string) =>
+    request("/api/v1/attendance/me", { method: "GET" }, accessToken) as Promise<
+      import("./types/attendance").StudentAttendanceMe
+    >,
+
   listPeriods: (accessToken: string, params: { status?: "ACTIVE" | "INACTIVE" | "ALL" } = {}) => {
     const query = new URLSearchParams();
     if (params.status) query.set("status", params.status);

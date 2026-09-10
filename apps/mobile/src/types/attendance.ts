@@ -33,3 +33,30 @@ export type AttendanceSheet = {
     HOLIDAY: number;
   };
 };
+
+/** Response from GET /api/v1/attendance/me (identity from auth membership). */
+export type StudentAttendanceRecord = {
+  id: string;
+  date: string;
+  status: AttendanceStatus;
+  className: string;
+  sectionName: string;
+  academicYearId: string;
+};
+
+export type StudentAttendanceSummary = {
+  total: number;
+  marked: number;
+  unmarked: number;
+  PRESENT: number;
+  ABSENT: number;
+  LATE: number;
+  EXCUSED: number;
+  HOLIDAY: number;
+  percentage: number | null;
+};
+
+export type StudentAttendanceMe = {
+  records: StudentAttendanceRecord[];
+  summary: StudentAttendanceSummary;
+};
