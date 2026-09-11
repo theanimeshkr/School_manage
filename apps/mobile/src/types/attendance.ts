@@ -13,6 +13,7 @@ export type AttendanceSheetStudent = {
   name: string;
   admissionNumber: string;
   status: AttendanceStatus | null;
+  attendanceRecordId: string | null;
 };
 
 export type AttendanceSheet = {
@@ -42,6 +43,7 @@ export type StudentAttendanceRecord = {
   className: string;
   sectionName: string;
   academicYearId: string;
+  academicYearName: string;
 };
 
 export type StudentAttendanceSummary = {
@@ -59,4 +61,28 @@ export type StudentAttendanceSummary = {
 export type StudentAttendanceMe = {
   records: StudentAttendanceRecord[];
   summary: StudentAttendanceSummary;
+};
+
+export type AttendanceRevisionItem = {
+  id: string;
+  attendanceRecordId: string;
+  date: string;
+  fromStatus: AttendanceStatus | null;
+  toStatus: AttendanceStatus;
+  reason: string | null;
+  createdAt: string;
+  student: {
+    id: string;
+    fullName: string;
+    admissionNumber: string;
+  };
+  className: string;
+  sectionName: string;
+  sectionId: string;
+  academicYearId: string;
+  actor: {
+    userId: string;
+    fullName: string | null;
+    mobileLast4: string;
+  };
 };

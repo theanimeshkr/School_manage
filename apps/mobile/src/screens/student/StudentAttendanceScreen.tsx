@@ -90,7 +90,12 @@ export function StudentAttendanceScreen() {
   const contextLine = useMemo(() => {
     if (!data?.records.length) return null;
     const first = data.records[0];
-    return `Class ${first.className} • Section ${first.sectionName}`;
+    const yearIds = new Set(data.records.map((r) => r.academicYearId));
+    const yearPart =
+      yearIds.size === 1
+        ? `Academic year: ${first.academicYearName}`
+        : "Multiple academic years";
+    return `${yearPart} • Class ${first.className} • Section ${first.sectionName}`;
   }, [data]);
 
   if (loading && !data) {
@@ -192,7 +197,7 @@ function HistoryRow({ item }: { item: StudentAttendanceRecord }) {
       <View style={styles.rowMain}>
         <Text style={styles.rowDate}>{formatCalendarDate(item.date)}</Text>
         <Text style={styles.rowPlace}>
-          Class {item.className} • Section {item.sectionName}
+          {item.academicYearName} • Class {item.className} • Section {item.sectionName}
         </Text>
       </View>
       <View style={[styles.badge, { backgroundColor: colors.bg }]}>

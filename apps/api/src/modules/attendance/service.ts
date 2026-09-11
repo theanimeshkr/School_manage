@@ -7,6 +7,7 @@ import {
   isoDateOnly,
   parseCalendarDate,
 } from "../../lib/dates.js";
+import { last4 } from "../../lib/mobile.js";
 import { writeAudit } from "../audit/service.js";
 
 export const DAILY_ATTENDANCE_STATUSES = ["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const;
@@ -25,6 +26,7 @@ export type AttendanceSheetStudent = {
   name: string;
   admissionNumber: string;
   status: AttendanceStatus | null;
+  attendanceRecordId: string | null;
 };
 
 export type AttendanceSheet = {
@@ -207,6 +209,7 @@ function toSheet(input: {
     name: row.student.fullName,
     admissionNumber: row.student.admissionNumber,
     status: row.attendance[0]?.status ?? null,
+    attendanceRecordId: row.attendance[0]?.id ?? null,
   }));
   return {
     date: input.date,
@@ -368,7 +371,8 @@ export async function getAttendanceSheet(input: AttendanceActor & {
     year: placement.year,
     klass: placement.klass,
     section: placement.section,
-    canMark: placement.canMark,
+    // Only teachers take/edit routine attendance; admins monitor and use admin-correction.
+    canMark: placement.canMark && input.role === "TEACHER",
     enrollments,
   });
 }
@@ -381,6 +385,10 @@ export async function saveAttendanceSheet(input: AttendanceActor & {
   records: Array<{ studentId: string; status: string }>;
   reason?: string;
 }): Promise<AttendanceSheet> {
+  if (input.role !== "TEACHER") {
+    throw new AppError(403, "Forbidden", "forbidden");
+  }
+
   await assertTeacherMayAccess(
     input.schoolId,
     input.actorUserId,
@@ -525,6 +533,103 @@ export async function saveAttendanceSheet(input: AttendanceActor & {
   return getAttendanceSheet(input);
 }
 
+/**
+ * Controlled administrative correction of an existing daily attendance record.
+ * ADMIN only (school-scoped). Reason required. Teachers use PUT /attendance/sheet.
+ */
+export async function adminCorrectAttendance(
+  actor: AttendanceActor,
+  input: { attendanceRecordId: string; status: string; reason: string },
+) {
+  if (actor.role !== "ADMIN") {
+    throw new AppError(403, "Forbidden", "forbidden");
+  }
+
+  const reason = input.reason.trim();
+  if (reason.length < 2) {
+    throw new AppError(400, "A correction reason is required", "invalid_reason");
+  }
+  if (reason.length > 200) {
+    throw new AppError(400, "Reason must be at most 200 characters", "invalid_reason");
+  }
+
+  const nextStatus = parseDailyStatus(input.status);
+
+  const record = await prisma.attendanceRecord.findFirst({
+    where: {
+      id: input.attendanceRecordId,
+      schoolId: actor.schoolId,
+      periodId: null,
+    },
+    include: {
+      enrollment: { select: { sectionId: true, academicYearId: true, studentId: true } },
+    },
+  });
+  if (!record) {
+    throw new AppError(404, "Not found", "not_found");
+  }
+
+  if (record.status === nextStatus) {
+    return {
+      attendanceRecord: {
+        id: record.id,
+        studentId: record.enrollment.studentId,
+        status: record.status,
+        onDate: isoDateOnly(record.onDate),
+      },
+    };
+  }
+
+  const year = await prisma.academicYear.findFirst({
+    where: { id: record.academicYearId, schoolId: actor.schoolId },
+    select: { status: true },
+  });
+  if (year?.status === "CLOSED") {
+    throw new AppError(400, "This academic year is closed", "invalid_academic_year");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.attendanceRecord.update({
+      where: { id: record.id },
+      data: { status: nextStatus, markedByUserId: actor.actorUserId },
+    });
+    await tx.attendanceRevision.create({
+      data: {
+        recordId: record.id,
+        fromStatus: record.status,
+        toStatus: nextStatus,
+        actorUserId: actor.actorUserId,
+        reason,
+      },
+    });
+    await writeAudit(
+      {
+        schoolId: actor.schoolId,
+        actorUserId: actor.actorUserId,
+        action: "attendance.admin_correct",
+        entityType: "AttendanceRecord",
+        entityId: record.id,
+        metadata: {
+          studentId: record.enrollment.studentId,
+          onDate: isoDateOnly(record.onDate),
+          from: record.status,
+          to: nextStatus,
+        },
+      },
+      { auditLog: tx.auditLog },
+    );
+  });
+
+  return {
+    attendanceRecord: {
+      id: record.id,
+      studentId: record.enrollment.studentId,
+      status: nextStatus,
+      onDate: isoDateOnly(record.onDate),
+    },
+  };
+}
+
 /** Legacy enrollment-id mark path; same daily rules as the sheet API. */
 export async function markDaily(input: AttendanceActor & {
   academicYearId: string;
@@ -616,6 +721,7 @@ export async function myAttendance(schoolId: string, userId: string) {
       classNameSnap: true,
       sectionNameSnap: true,
       academicYearId: true,
+      academicYear: { select: { id: true, name: true } },
     },
   });
 
@@ -636,7 +742,206 @@ export async function myAttendance(schoolId: string, userId: string) {
       className: row.classNameSnap,
       sectionName: row.sectionNameSnap,
       academicYearId: row.academicYearId,
+      academicYearName: row.academicYear.name,
     })),
     summary: { ...summary, percentage },
+  };
+}
+
+export type AttendanceRevisionListItem = {
+  id: string;
+  attendanceRecordId: string;
+  date: string;
+  fromStatus: AttendanceStatus | null;
+  toStatus: AttendanceStatus;
+  reason: string | null;
+  createdAt: string;
+  student: {
+    id: string;
+    fullName: string;
+    admissionNumber: string;
+  };
+  className: string;
+  sectionName: string;
+  sectionId: string;
+  academicYearId: string;
+  actor: {
+    userId: string;
+    fullName: string | null;
+    mobileLast4: string;
+  };
+};
+
+async function teacherAuthorizedSectionYears(
+  schoolId: string,
+  actorUserId: string,
+): Promise<Array<{ academicYearId: string; sectionId: string }>> {
+  const teacher = await prisma.teacher.findFirst({
+    where: { schoolId, userId: actorUserId, status: "ACTIVE", deletedAt: null },
+    select: { id: true },
+  });
+  if (!teacher) return [];
+
+  const [assignments, classTeacherRows] = await Promise.all([
+    prisma.teacherAssignment.findMany({
+      where: { schoolId, teacherId: teacher.id },
+      select: { academicYearId: true, sectionId: true },
+    }),
+    prisma.sectionClassTeacher.findMany({
+      where: { schoolId, teacherId: teacher.id },
+      select: { academicYearId: true, sectionId: true },
+    }),
+  ]);
+
+  const seen = new Set<string>();
+  const pairs: Array<{ academicYearId: string; sectionId: string }> = [];
+  for (const row of [...assignments, ...classTeacherRows]) {
+    const key = `${row.academicYearId}:${row.sectionId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pairs.push({ academicYearId: row.academicYearId, sectionId: row.sectionId });
+  }
+  return pairs;
+}
+
+/** Read-only attendance change history. School scope always from auth membership. */
+export async function listAttendanceRevisions(
+  actor: AttendanceActor,
+  query: {
+    attendanceRecordId?: string;
+    studentId?: string;
+    actorUserId?: string;
+    sectionId?: string;
+    fromDate?: string;
+    toDate?: string;
+    cursor?: string;
+    take?: number;
+  } = {},
+) {
+  const take = Math.min(Math.max(query.take ?? 30, 1), 50);
+
+  const onDateFilter: Prisma.DateTimeFilter | undefined =
+    query.fromDate || query.toDate
+      ? {
+          ...(query.fromDate ? { gte: parseCalendarDate(query.fromDate) } : {}),
+          ...(query.toDate ? { lte: parseCalendarDate(query.toDate) } : {}),
+        }
+      : undefined;
+
+  let teacherSectionOr: Prisma.AttendanceRecordWhereInput[] | undefined;
+  if (actor.role === "TEACHER") {
+    const pairs = await teacherAuthorizedSectionYears(actor.schoolId, actor.actorUserId);
+    const scoped = query.sectionId
+      ? pairs.filter((p) => p.sectionId === query.sectionId)
+      : pairs;
+    if (query.sectionId && scoped.length === 0) {
+      throw new AppError(403, "Forbidden", "forbidden");
+    }
+    if (scoped.length === 0) {
+      return { revisions: [] as AttendanceRevisionListItem[], nextCursor: null };
+    }
+    teacherSectionOr = scoped.map((p) => ({
+      academicYearId: p.academicYearId,
+      enrollment: { sectionId: p.sectionId, schoolId: actor.schoolId },
+    }));
+  }
+
+  const recordWhere: Prisma.AttendanceRecordWhereInput = {
+    schoolId: actor.schoolId,
+    ...(query.attendanceRecordId ? { id: query.attendanceRecordId } : {}),
+    ...(onDateFilter ? { onDate: onDateFilter } : {}),
+    ...(query.studentId || (query.sectionId && actor.role === "ADMIN")
+      ? {
+          enrollment: {
+            schoolId: actor.schoolId,
+            ...(query.studentId ? { studentId: query.studentId } : {}),
+            ...(query.sectionId && actor.role === "ADMIN" ? { sectionId: query.sectionId } : {}),
+          },
+        }
+      : {}),
+    ...(teacherSectionOr ? { OR: teacherSectionOr } : {}),
+    // Teacher + studentId: also constrain enrollment.studentId alongside OR
+    ...(actor.role === "TEACHER" && query.studentId
+      ? {
+          enrollment: {
+            schoolId: actor.schoolId,
+            studentId: query.studentId,
+          },
+        }
+      : {}),
+  };
+
+  const where: Prisma.AttendanceRevisionWhereInput = {
+    record: recordWhere,
+    ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
+  };
+
+  const rows = await prisma.attendanceRevision.findMany({
+    where,
+    include: {
+      actor: {
+        select: {
+          id: true,
+          mobileNumber: true,
+          teacherProfiles: {
+            where: { schoolId: actor.schoolId, deletedAt: null },
+            select: { fullName: true },
+            take: 1,
+          },
+        },
+      },
+      record: {
+        select: {
+          id: true,
+          onDate: true,
+          classNameSnap: true,
+          sectionNameSnap: true,
+          academicYearId: true,
+          enrollment: {
+            select: {
+              sectionId: true,
+              student: {
+                select: { id: true, fullName: true, admissionNumber: true },
+              },
+            },
+          },
+        },
+      },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: take + 1,
+    ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+  });
+
+  const hasMore = rows.length > take;
+  const page = hasMore ? rows.slice(0, take) : rows;
+
+  const revisions: AttendanceRevisionListItem[] = page.map((row) => ({
+    id: row.id,
+    attendanceRecordId: row.recordId,
+    date: isoDateOnly(row.record.onDate),
+    fromStatus: row.fromStatus,
+    toStatus: row.toStatus,
+    reason: row.reason,
+    createdAt: row.createdAt.toISOString(),
+    student: {
+      id: row.record.enrollment.student.id,
+      fullName: row.record.enrollment.student.fullName,
+      admissionNumber: row.record.enrollment.student.admissionNumber,
+    },
+    className: row.record.classNameSnap,
+    sectionName: row.record.sectionNameSnap,
+    sectionId: row.record.enrollment.sectionId,
+    academicYearId: row.record.academicYearId,
+    actor: {
+      userId: row.actor.id,
+      fullName: row.actor.teacherProfiles[0]?.fullName ?? null,
+      mobileLast4: last4(row.actor.mobileNumber),
+    },
+  }));
+
+  return {
+    revisions,
+    nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
   };
 }

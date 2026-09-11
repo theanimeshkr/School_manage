@@ -16,6 +16,7 @@ export type MoreStackParamList = {
   SubjectDetails: { subjectId: string };
   EditSubject: { subjectId: string };
   Attendance: undefined;
+  AttendanceRevisionHistory: undefined;
   Periods: undefined;
   CreatePeriod: undefined;
   PeriodDetails: { periodId: string };
@@ -33,7 +34,11 @@ export type MoreStackParamList = {
   };
   Exams: undefined;
   Leave: undefined;
+  LeaveDetails: { leaveId: string };
   Notices: undefined;
+  NoticeCreate: undefined;
+  NoticeDetails: { noticeId: string };
   Notifications: undefined;
+  NotificationDetails: { notificationId: string };
   Settings: undefined;
 };

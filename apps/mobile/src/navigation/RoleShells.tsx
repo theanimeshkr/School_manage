@@ -1,12 +1,17 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { HomeScreen, PlaceholderScreen } from "../screens/HomeScreen";
 import { StudentAttendanceScreen } from "../screens/student/StudentAttendanceScreen";
 import { TeacherAttendanceClassesScreen } from "../screens/teacher/TeacherAttendanceClassesScreen";
+import { TeacherAttendanceRevisionHistoryScreen } from "../screens/teacher/TeacherAttendanceRevisionHistoryScreen";
 import { TeacherAttendanceSheetScreen } from "../screens/teacher/TeacherAttendanceSheetScreen";
-import { TeacherDashboardScreen } from "../screens/teacher/TeacherDashboardScreen";
 import type { TeacherAttendanceParamList } from "./teacher-attendance";
+import {
+  ADMIN_TAB_ICONS,
+  STUDENT_TAB_ICONS,
+  TEACHER_TAB_ICONS,
+  tabBarIconFor,
+} from "./tabIcons";
 import { AcademicYearDetailsScreen } from "../screens/admin/AcademicYearDetailsScreen";
 import { AcademicYearsScreen } from "../screens/admin/AcademicYearsScreen";
 import { AdminDashboardScreen } from "../screens/admin/AdminDashboardScreen";
@@ -14,6 +19,7 @@ import { AdminMoreScreen } from "../screens/admin/AdminMoreScreen";
 import { AdminSettingsScreen } from "../screens/admin/AdminSettingsScreen";
 import { ChangeStudentMobileScreen } from "../screens/admin/ChangeStudentMobileScreen";
 import { AdminAttendanceScreen } from "../screens/admin/AdminAttendanceScreen";
+import { AttendanceRevisionHistoryScreen } from "../screens/admin/AttendanceRevisionHistoryScreen";
 import { AdminTimetableScreen } from "../screens/admin/AdminTimetableScreen";
 import { ComingSoonScreen } from "../screens/admin/ComingSoonScreen";
 import { ClassDetailsScreen } from "../screens/admin/ClassDetailsScreen";
@@ -49,9 +55,23 @@ import { TeacherAccountAccessScreen } from "../screens/admin/TeacherAccountAcces
 import { TeacherDetailsScreen } from "../screens/admin/TeacherDetailsScreen";
 import { TeacherListScreen } from "../screens/admin/TeacherListScreen";
 import { TransferStudentScreen } from "../screens/admin/TransferStudentScreen";
+import { AdminLeaveDetailsScreen } from "../screens/leave/AdminLeaveDetailsScreen";
+import { AdminLeaveListScreen } from "../screens/leave/AdminLeaveListScreen";
+import { AdminNoticeCreateScreen } from "../screens/notices/AdminNoticeCreateScreen";
+import { AdminNoticeDetailsScreen } from "../screens/notices/AdminNoticeDetailsScreen";
+import { AdminNoticeListScreen } from "../screens/notices/AdminNoticeListScreen";
+import { NotificationDetailsScreen } from "../screens/notifications/NotificationDetailsScreen";
+import { NotificationListScreen } from "../screens/notifications/NotificationListScreen";
+import { PersonalLeaveStack } from "./leave";
+import { StudentHomeStack, TeacherHomeStack } from "./home-notifications";
+import { ConsumerNoticesStack } from "./notices";
 import type { MoreStackParamList } from "./more";
 import type { StudentsStackParamList } from "./students";
 import type { TeachersStackParamList } from "./teachers";
+import { useCallback, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import { api } from "../api";
+import { getAccessToken } from "../session";
 
 const Tab = createBottomTabNavigator();
 const TeacherAttendanceStack = createNativeStackNavigator<TeacherAttendanceParamList>();
@@ -194,6 +214,9 @@ function AdminMoreStack({ onLogout }: { onLogout: () => void }) {
       <MoreStack.Screen name="Attendance" options={{ title: "Attendance" }}>
         {() => <AdminAttendanceScreen />}
       </MoreStack.Screen>
+      <MoreStack.Screen name="AttendanceRevisionHistory" options={{ title: "Attendance revisions" }}>
+        {() => <AttendanceRevisionHistoryScreen />}
+      </MoreStack.Screen>
       <MoreStack.Screen name="Periods" options={{ title: "Periods" }}>
         {() => <PeriodsScreen />}
       </MoreStack.Screen>
@@ -219,14 +242,26 @@ function AdminMoreStack({ onLogout }: { onLogout: () => void }) {
       <MoreStack.Screen name="Exams" options={{ title: "Exams" }}>
         {() => <ComingSoonScreen title="Exams" />}
       </MoreStack.Screen>
-      <MoreStack.Screen name="Leave" options={{ title: "Leave" }}>
-        {() => <ComingSoonScreen title="Leave" />}
+      <MoreStack.Screen name="Leave" options={{ title: "Leave requests" }}>
+        {() => <AdminLeaveListScreen />}
+      </MoreStack.Screen>
+      <MoreStack.Screen name="LeaveDetails" options={{ title: "Leave request" }}>
+        {() => <AdminLeaveDetailsScreen />}
       </MoreStack.Screen>
       <MoreStack.Screen name="Notices" options={{ title: "Notices" }}>
-        {() => <ComingSoonScreen title="Notices" />}
+        {() => <AdminNoticeListScreen />}
+      </MoreStack.Screen>
+      <MoreStack.Screen name="NoticeCreate" options={{ title: "New notice" }}>
+        {() => <AdminNoticeCreateScreen />}
+      </MoreStack.Screen>
+      <MoreStack.Screen name="NoticeDetails" options={{ title: "Notice" }}>
+        {() => <AdminNoticeDetailsScreen />}
       </MoreStack.Screen>
       <MoreStack.Screen name="Notifications" options={{ title: "Notifications" }}>
-        {() => <ComingSoonScreen title="Notifications" />}
+        {() => <NotificationListScreen />}
+      </MoreStack.Screen>
+      <MoreStack.Screen name="NotificationDetails" options={{ title: "Notification" }}>
+        {() => <NotificationDetailsScreen />}
       </MoreStack.Screen>
       <MoreStack.Screen name="Settings" options={{ title: "Settings" }}>
         {() => <AdminSettingsScreen onLogout={onLogout} />}
@@ -236,17 +271,55 @@ function AdminMoreStack({ onLogout }: { onLogout: () => void }) {
 }
 
 export function StudentShell({ onLogout }: { onLogout: () => void }) {
+  const [unread, setUnread] = useState(0);
+
   return (
-    <Tab.Navigator screenOptions={{ headerTitle: "SchoolOS" }}>
-      <Tab.Screen name="Home">
-        {() => <HomeScreen title="Student home" role="STUDENT" onLogout={onLogout} />}
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerTitle: "SchoolOS",
+        headerTitleAlign: "center",
+        tabBarActiveTintColor: "#0F172A",
+        tabBarInactiveTintColor: "#94A3B8",
+        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarStyle: {
+          backgroundColor: "#fff",
+          borderTopColor: "#E2E8F0",
+          minHeight: 58,
+          paddingTop: 4,
+          paddingBottom: 6,
+        },
+        tabBarIcon: ({ color, size, focused }) =>
+          tabBarIconFor(route.name, STUDENT_TAB_ICONS, color, size, focused),
+      })}
+    >
+      <Tab.Screen
+        name="Home"
+        options={{
+          headerShown: false,
+          tabBarAccessibilityLabel: "Home",
+          tabBarBadge: unread > 0 ? (unread > 99 ? "99+" : unread) : undefined,
+        }}
+      >
+        {() => <StudentHomeStack onLogout={onLogout} onUnreadChange={setUnread} />}
       </Tab.Screen>
-      <Tab.Screen name="Timetable">{() => <MyTimetableScreen variant="student" />}</Tab.Screen>
-      <Tab.Screen name="Attendance" options={{ title: "Attendance" }}>
+      <Tab.Screen name="Timetable" options={{ tabBarAccessibilityLabel: "Timetable" }}>
+        {() => <MyTimetableScreen variant="student" />}
+      </Tab.Screen>
+      <Tab.Screen
+        name="Attendance"
+        options={{ title: "Attendance", tabBarAccessibilityLabel: "Attendance" }}
+      >
         {() => <StudentAttendanceScreen />}
       </Tab.Screen>
-      <Tab.Screen name="Work">{() => <PlaceholderScreen label="Assignments" />}</Tab.Screen>
-      <Tab.Screen name="Results">{() => <PlaceholderScreen label="Results" />}</Tab.Screen>
+      <Tab.Screen name="Leave" options={{ headerShown: false, tabBarAccessibilityLabel: "Leave" }}>
+        {() => <PersonalLeaveStack />}
+      </Tab.Screen>
+      <Tab.Screen
+        name="Notices"
+        options={{ headerShown: false, tabBarAccessibilityLabel: "Notices" }}
+      >
+        {() => <ConsumerNoticesStack />}
+      </Tab.Screen>
     </Tab.Navigator>
   );
 }
@@ -260,24 +333,70 @@ function TeacherAttendanceNav() {
       <TeacherAttendanceStack.Screen name="AttendanceSheet" options={{ title: "Attendance sheet" }}>
         {() => <TeacherAttendanceSheetScreen />}
       </TeacherAttendanceStack.Screen>
+      <TeacherAttendanceStack.Screen
+        name="AttendanceRevisionHistory"
+        options={{ title: "Attendance revisions" }}
+      >
+        {() => <TeacherAttendanceRevisionHistoryScreen />}
+      </TeacherAttendanceStack.Screen>
     </TeacherAttendanceStack.Navigator>
   );
 }
 
 export function TeacherShell({ onLogout }: { onLogout: () => void }) {
+  const [unread, setUnread] = useState(0);
+
   return (
-    <Tab.Navigator screenOptions={{ headerTitle: "SchoolOS" }}>
-      <Tab.Screen name="Home" options={{ title: "Dashboard" }}>
-        {() => <TeacherDashboardScreen onLogout={onLogout} />}
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerTitle: "SchoolOS",
+        headerTitleAlign: "center",
+        tabBarActiveTintColor: "#0F172A",
+        tabBarInactiveTintColor: "#94A3B8",
+        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarStyle: {
+          backgroundColor: "#fff",
+          borderTopColor: "#E2E8F0",
+          minHeight: 58,
+          paddingTop: 4,
+          paddingBottom: 6,
+        },
+        tabBarIcon: ({ color, size, focused }) =>
+          tabBarIconFor(route.name, TEACHER_TAB_ICONS, color, size, focused),
+      })}
+    >
+      <Tab.Screen
+        name="Home"
+        options={{
+          headerShown: false,
+          title: "Dashboard",
+          tabBarAccessibilityLabel: "Home",
+          tabBarBadge: unread > 0 ? (unread > 99 ? "99+" : unread) : undefined,
+        }}
+      >
+        {() => <TeacherHomeStack onLogout={onLogout} onUnreadChange={setUnread} />}
       </Tab.Screen>
-      <Tab.Screen name="Classes" options={{ title: "Timetable" }}>
+      <Tab.Screen
+        name="Classes"
+        options={{ title: "Timetable", tabBarAccessibilityLabel: "Timetable" }}
+      >
         {() => <MyTimetableScreen variant="teacher" />}
       </Tab.Screen>
-      <Tab.Screen name="Attendance" options={{ headerShown: false }}>
+      <Tab.Screen
+        name="Attendance"
+        options={{ headerShown: false, tabBarAccessibilityLabel: "Attendance" }}
+      >
         {() => <TeacherAttendanceNav />}
       </Tab.Screen>
-      <Tab.Screen name="Work">{() => <PlaceholderScreen label="Assignments" />}</Tab.Screen>
-      <Tab.Screen name="Leave">{() => <PlaceholderScreen label="Leave" />}</Tab.Screen>
+      <Tab.Screen
+        name="Notices"
+        options={{ headerShown: false, tabBarAccessibilityLabel: "Notices" }}
+      >
+        {() => <ConsumerNoticesStack />}
+      </Tab.Screen>
+      <Tab.Screen name="Leave" options={{ headerShown: false, tabBarAccessibilityLabel: "Leave" }}>
+        {() => <PersonalLeaveStack />}
+      </Tab.Screen>
     </Tab.Navigator>
   );
 }
@@ -338,18 +457,70 @@ function AdminTeachersStack() {
 }
 
 export function AdminShell({ onLogout }: { onLogout: () => void }) {
+  const [unread, setUnread] = useState(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      void (async () => {
+        const token = await getAccessToken();
+        if (!token) {
+          setUnread(0);
+          return;
+        }
+        try {
+          const res = await api.getNotificationUnreadCount(token);
+          setUnread(res.count);
+        } catch {
+          // keep prior count
+        }
+      })();
+    }, []),
+  );
+
   return (
-    <Tab.Navigator screenOptions={{ headerTitleAlign: "center" }}>
-      <Tab.Screen name="Dashboard" options={{ title: "Dashboard" }}>
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerTitleAlign: "center",
+        tabBarActiveTintColor: "#0F172A",
+        tabBarInactiveTintColor: "#94A3B8",
+        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarStyle: {
+          backgroundColor: "#fff",
+          borderTopColor: "#E2E8F0",
+          minHeight: 58,
+          paddingTop: 4,
+          paddingBottom: 6,
+        },
+        tabBarIcon: ({ color, size, focused }) =>
+          tabBarIconFor(route.name, ADMIN_TAB_ICONS, color, size, focused),
+      })}
+    >
+      <Tab.Screen
+        name="Dashboard"
+        options={{ title: "Dashboard", tabBarAccessibilityLabel: "Dashboard" }}
+      >
         {() => <AdminDashboardScreen />}
       </Tab.Screen>
-      <Tab.Screen name="Students" options={{ headerShown: false }}>
+      <Tab.Screen
+        name="Students"
+        options={{ headerShown: false, tabBarAccessibilityLabel: "Students" }}
+      >
         {() => <AdminStudentsStack />}
       </Tab.Screen>
-      <Tab.Screen name="Teachers" options={{ headerShown: false }}>
+      <Tab.Screen
+        name="Teachers"
+        options={{ headerShown: false, tabBarAccessibilityLabel: "Teachers" }}
+      >
         {() => <AdminTeachersStack />}
       </Tab.Screen>
-      <Tab.Screen name="More" options={{ headerShown: false }}>
+      <Tab.Screen
+        name="More"
+        options={{
+          headerShown: false,
+          tabBarAccessibilityLabel: "More",
+          tabBarBadge: unread > 0 ? (unread > 99 ? "99+" : unread) : undefined,
+        }}
+      >
         {() => <AdminMoreStack onLogout={onLogout} />}
       </Tab.Screen>
     </Tab.Navigator>

@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
+import { Ionicons } from "@expo/vector-icons";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -8,47 +11,83 @@ import {
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../api";
-import { getAccessToken } from "../../session";
+import { firstName, greetingLabel } from "../../lib/homeUi";
+import { getAccessToken, loadSession } from "../../session";
 import type { AdminDashboard } from "../../types/admin";
 
-type LoadState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; data: AdminDashboard };
+type AdminTabParamList = {
+  Dashboard: undefined;
+  Students: undefined | { screen?: string };
+  Teachers: undefined | { screen?: string };
+  More: undefined | { screen?: string };
+};
 
 export function AdminDashboardScreen() {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const navigation = useNavigation<BottomTabNavigationProp<AdminTabParamList>>();
+  const [state, setState] = useState<
+    { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: AdminDashboard }
+  >({ status: "loading" });
   const [refreshing, setRefreshing] = useState(false);
+  const [adminName, setAdminName] = useState<string | null>(null);
+  const [timeZone, setTimeZone] = useState("Asia/Kolkata");
 
   const load = useCallback(async () => {
     const token = await getAccessToken();
+    const session = await loadSession();
     if (!token) {
       setState({ status: "error", message: "You are not signed in." });
       return;
     }
+    setTimeZone(session?.membership.timezone ?? "Asia/Kolkata");
     try {
-      const { dashboard } = await api.adminDashboard(token);
+      const [{ dashboard }, me] = await Promise.all([
+        api.adminDashboard(token),
+        api.me(token).catch(() => null) as Promise<{
+          teacher?: { fullName?: string } | null;
+        } | null>,
+      ]);
+      const name = me?.teacher?.fullName?.trim() || null;
+      setAdminName(name);
       setState({ status: "ready", data: dashboard });
     } catch (e) {
-      const message =
-        e instanceof Error && e.message === "Network request failed"
-          ? "Could not reach the school server. Check your connection."
-          : e instanceof Error
-            ? e.message
-            : "Could not load the dashboard.";
-      setState({ status: "error", message });
+      setState({
+        status: "error",
+        message:
+          e instanceof Error && e.message === "Network request failed"
+            ? "Could not reach the school server. Check your connection."
+            : e instanceof Error
+              ? e.message
+              : "Could not load the dashboard.",
+      });
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   async function onRefresh() {
     setRefreshing(true);
     await load();
     setRefreshing(false);
+  }
+
+  function goStudents(screen?: string) {
+    if (screen) navigation.navigate("Students", { screen });
+    else navigation.navigate("Students");
+  }
+
+  function goTeachers(screen?: string) {
+    if (screen) navigation.navigate("Teachers", { screen });
+    else navigation.navigate("Teachers");
+  }
+
+  function goMore(screen: string) {
+    navigation.navigate("More", { screen });
   }
 
   if (state.status === "loading") {
@@ -65,8 +104,8 @@ export function AdminDashboardScreen() {
       <View style={styles.center}>
         <Text style={styles.errorTitle}>Couldn’t load dashboard</Text>
         <Text style={styles.muted}>{state.message}</Text>
-        <Pressable style={styles.btn} onPress={load} accessibilityRole="button">
-          <Text style={styles.btnText}>Try again</Text>
+        <Pressable style={styles.primaryBtn} onPress={() => void load()} accessibilityRole="button">
+          <Text style={styles.primaryBtnText}>Try again</Text>
         </Pressable>
       </View>
     );
@@ -74,120 +113,343 @@ export function AdminDashboardScreen() {
 
   const d = state.data;
   const att = d.attendanceToday;
+  const publishedNotices = d.recentNotices.filter((n) => n.status === "PUBLISHED");
+  const draftNotices = d.recentNotices.filter((n) => n.status === "DRAFT");
+  const displayName = adminName ? firstName(adminName) : null;
 
   return (
-    <ScrollView
-      style={styles.wrap}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-    >
-      <Text style={styles.school}>{d.school.name}</Text>
-      <Text style={styles.muted}>
-        {d.today} · {d.school.timezone}
-      </Text>
-
-      <View style={styles.row}>
-        <Stat label="Students" value={d.totals.students} />
-        <Stat label="Teachers" value={d.totals.teachers} />
-        <Stat label="Classes" value={d.totals.activeClasses} />
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Today’s attendance</Text>
-        {att.expected === 0 ? (
-          <Text style={styles.empty}>No students are enrolled for today.</Text>
-        ) : (
-          <>
-            <Text style={styles.body}>
-              {att.marked} of {att.expected} marked · {att.unmarked} still open
-            </Text>
-            <Text style={styles.muted}>
-              Present {att.byStatus.PRESENT} · Absent {att.byStatus.ABSENT} · Late{" "}
-              {att.byStatus.LATE} · Excused {att.byStatus.EXCUSED}
-            </Text>
-          </>
-        )}
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Pending leave</Text>
-        {d.pendingLeaveCount === 0 ? (
-          <Text style={styles.empty}>No leave requests waiting.</Text>
-        ) : (
-          <Text style={styles.body}>
-            {d.pendingLeaveCount} request{d.pendingLeaveCount === 1 ? "" : "s"} to review
+    <SafeAreaView style={styles.safe} edges={["bottom"]}>
+      <ScrollView
+        style={styles.wrap}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
+      >
+        <View style={styles.header}>
+          <Text style={styles.greeting}>
+            {greetingLabel(timeZone)}
+            {displayName ? `, ${displayName}` : ""}
           </Text>
-        )}
-      </View>
+          <Text style={styles.roleLine}>Principal</Text>
+          <Text style={styles.school}>{d.school.name}</Text>
+          <Text style={styles.context}>{d.today}</Text>
+        </View>
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Recent notices</Text>
-        {d.recentNotices.length === 0 ? (
-          <Text style={styles.empty}>No notices yet.</Text>
-        ) : (
-          d.recentNotices.map((n) => (
-            <View key={n.id} style={styles.noticeRow}>
-              <Text style={styles.body}>{n.title}</Text>
-              <Text style={styles.muted}>{n.status === "PUBLISHED" ? "Published" : n.status}</Text>
-            </View>
-          ))
+        <Text style={styles.sectionTitle}>School overview</Text>
+        <View style={styles.stats}>
+          <Stat
+            label="Students"
+            value={d.totals.students}
+            icon="people-outline"
+            onPress={() => goStudents()}
+          />
+          <Stat
+            label="Teachers"
+            value={d.totals.teachers}
+            icon="school-outline"
+            onPress={() => goTeachers()}
+          />
+          <Stat
+            label="Classes"
+            value={d.totals.activeClasses}
+            icon="library-outline"
+            onPress={() => goMore("Classes")}
+          />
+        </View>
+
+        <Text style={styles.sectionTitle}>Today</Text>
+        <View style={styles.todayRow}>
+          <Pressable
+            style={styles.todayCard}
+            onPress={() => goMore("Attendance")}
+            accessibilityRole="button"
+            accessibilityLabel="Open attendance"
+          >
+            <Text style={styles.todayLabel}>Attendance</Text>
+            {att.expected === 0 ? (
+              <Text style={styles.todayValue}>—</Text>
+            ) : (
+              <>
+                <Text style={styles.todayValue}>
+                  {att.marked}/{att.expected}
+                </Text>
+                <Text style={styles.todayHint}>{att.unmarked} still open</Text>
+              </>
+            )}
+          </Pressable>
+          <Pressable
+            style={styles.todayCard}
+            onPress={() => goMore("Leave")}
+            accessibilityRole="button"
+            accessibilityLabel="Open leave requests"
+          >
+            <Text style={styles.todayLabel}>Pending leave</Text>
+            <Text style={styles.todayValue}>{d.pendingLeaveCount}</Text>
+            <Text style={styles.todayHint}>
+              {d.pendingLeaveCount === 0 ? "All clear" : "Needs review"}
+            </Text>
+          </Pressable>
+        </View>
+
+        {(d.pendingLeaveCount > 0 || draftNotices.length > 0) && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Needs attention</Text>
+            {d.pendingLeaveCount > 0 ? (
+              <Pressable
+                style={styles.attentionRow}
+                onPress={() => goMore("Leave")}
+                accessibilityRole="button"
+              >
+                <Ionicons name="document-text-outline" size={18} color="#92400E" />
+                <Text style={styles.attentionText}>
+                  {d.pendingLeaveCount} leave request
+                  {d.pendingLeaveCount === 1 ? "" : "s"} awaiting decision
+                </Text>
+              </Pressable>
+            ) : null}
+            {draftNotices.length > 0 ? (
+              <Pressable
+                style={styles.attentionRow}
+                onPress={() => goMore("Notices")}
+                accessibilityRole="button"
+              >
+                <Ionicons name="create-outline" size={18} color="#92400E" />
+                <Text style={styles.attentionText}>
+                  {draftNotices.length} draft notice
+                  {draftNotices.length === 1 ? "" : "s"} in recent list
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         )}
-      </View>
-    </ScrollView>
+
+        <Text style={styles.sectionTitle}>Quick actions</Text>
+        <View style={styles.actions}>
+          {(
+            [
+              {
+                label: "Add student",
+                icon: "person-add-outline" as const,
+                onPress: () => goStudents("CreateStudent"),
+              },
+              {
+                label: "Add teacher",
+                icon: "school-outline" as const,
+                onPress: () => goTeachers("CreateTeacher"),
+              },
+              {
+                label: "Attendance",
+                icon: "checkbox-outline" as const,
+                onPress: () => goMore("Attendance"),
+              },
+              {
+                label: "Leave",
+                icon: "document-text-outline" as const,
+                onPress: () => goMore("Leave"),
+              },
+              {
+                label: "Create notice",
+                icon: "megaphone-outline" as const,
+                onPress: () => goMore("NoticeCreate"),
+              },
+              {
+                label: "Notices",
+                icon: "notifications-outline" as const,
+                onPress: () => goMore("Notices"),
+              },
+            ]
+          ).map((action) => (
+            <Pressable
+              key={action.label}
+              style={styles.action}
+              onPress={action.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+            >
+              <View style={styles.actionIcon}>
+                <Ionicons name={action.icon} size={20} color="#0F172A" />
+              </View>
+              <Text style={styles.actionLabel}>{action.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Pressable
+          style={styles.card}
+          onPress={() => goMore("Notices")}
+          accessibilityRole="button"
+          accessibilityLabel="Open notices"
+        >
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Recent notices</Text>
+            <Text style={styles.link}>Manage</Text>
+          </View>
+          {d.recentNotices.length === 0 ? (
+            <Text style={styles.empty}>No notices yet.</Text>
+          ) : (
+            d.recentNotices.slice(0, 4).map((n, index) => (
+              <View key={n.id} style={[styles.noticeRow, index === 0 && styles.rowFirst]}>
+                <Text style={styles.noticeTitle} numberOfLines={1}>
+                  {n.title}
+                </Text>
+                <Text style={styles.noticeMeta}>
+                  {n.status === "PUBLISHED"
+                    ? "Published"
+                    : n.status.charAt(0) + n.status.slice(1).toLowerCase()}
+                </Text>
+              </View>
+            ))
+          )}
+          {publishedNotices.length === 0 && d.recentNotices.length > 0 ? (
+            <Text style={styles.hint}>No published notices in this list.</Text>
+          ) : null}
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({
+  label,
+  value,
+  icon,
+  onPress,
+}: {
+  label: string;
+  value: number;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+}) {
   return (
-    <View style={styles.stat}>
+    <Pressable style={styles.stat} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+      <Ionicons name={icon} size={18} color="#64748B" />
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
-    </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: "#F1F5F9" },
   wrap: { flex: 1, backgroundColor: "#F1F5F9" },
-  content: { padding: 16, paddingBottom: 32 },
+  content: { padding: 16, paddingBottom: 40 },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
     backgroundColor: "#F1F5F9",
-    gap: 12,
+    gap: 8,
   },
-  school: { fontSize: 22, fontWeight: "700", color: "#0F172A" },
-  muted: { color: "#64748B", marginTop: 4, textAlign: "center" },
+  muted: { color: "#64748B", textAlign: "center" },
   errorTitle: { fontSize: 18, fontWeight: "700", color: "#0F172A" },
-  row: { flexDirection: "row", gap: 8, marginTop: 16 },
+  header: { marginBottom: 16 },
+  greeting: { fontSize: 26, fontWeight: "700", color: "#0F172A", letterSpacing: -0.3 },
+  roleLine: { marginTop: 4, color: "#64748B", fontSize: 14, fontWeight: "700" },
+  school: { marginTop: 2, color: "#0F172A", fontSize: 16, fontWeight: "600" },
+  context: { marginTop: 6, color: "#64748B", fontSize: 14 },
+  sectionTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#64748B",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+    marginBottom: 10,
+    marginTop: 4,
+  },
+  stats: { flexDirection: "row", gap: 8, marginBottom: 14 },
   stat: {
     flex: 1,
     backgroundColor: "#fff",
-    borderRadius: 12,
-    paddingVertical: 16,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
     alignItems: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    gap: 4,
   },
   statValue: { fontSize: 22, fontWeight: "700", color: "#0F172A" },
-  statLabel: { color: "#64748B", marginTop: 4, fontSize: 13 },
+  statLabel: { color: "#64748B", fontSize: 12, fontWeight: "600" },
+  todayRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  todayCard: {
+    flex: 1,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    minHeight: 100,
+  },
+  todayLabel: { color: "#64748B", fontSize: 13, fontWeight: "700" },
+  todayValue: { marginTop: 8, fontSize: 28, fontWeight: "700", color: "#0F172A" },
+  todayHint: { marginTop: 4, color: "#64748B", fontSize: 13 },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 16,
-    marginTop: 12,
+    marginBottom: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
   },
-  cardTitle: { fontSize: 16, fontWeight: "700", color: "#0F172A", marginBottom: 8 },
-  body: { fontSize: 16, color: "#334155" },
-  empty: { fontSize: 16, color: "#64748B" },
-  noticeRow: { marginBottom: 10 },
-  btn: {
-    backgroundColor: "#0F172A",
-    minHeight: 48,
-    minWidth: 160,
-    paddingHorizontal: 20,
-    borderRadius: 12,
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  cardTitle: { fontSize: 17, fontWeight: "700", color: "#0F172A" },
+  link: { color: "#1D4ED8", fontWeight: "600", fontSize: 14 },
+  empty: { color: "#64748B", fontSize: 15 },
+  hint: { marginTop: 8, color: "#94A3B8", fontSize: 13 },
+  attentionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 8,
+  },
+  attentionText: { flex: 1, color: "#92400E", fontSize: 14, fontWeight: "600" },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 12 },
+  action: {
+    width: "47%",
+    flexGrow: 1,
+    minWidth: 140,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    minHeight: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  actionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: "#F1F5F9",
     alignItems: "center",
     justifyContent: "center",
   },
-  btnText: { color: "#fff", fontWeight: "600", fontSize: 16 },
+  actionLabel: { color: "#0F172A", fontWeight: "700", fontSize: 14, flexShrink: 1 },
+  noticeRow: {
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#E2E8F0",
+  },
+  rowFirst: { borderTopWidth: 0, paddingTop: 0 },
+  noticeTitle: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
+  noticeMeta: { marginTop: 2, color: "#64748B", fontSize: 13 },
+  primaryBtn: {
+    marginTop: 8,
+    backgroundColor: "#0F172A",
+    minHeight: 48,
+    minWidth: 140,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 16,
+  },
+  primaryBtnText: { color: "#fff", fontWeight: "600" },
 });
