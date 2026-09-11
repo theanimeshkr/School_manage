@@ -8,4 +8,5 @@ export type TeacherAttendanceParamList = {
     sectionName: string;
     date: string;
   };
+  AttendanceRevisionHistory: undefined;
 };

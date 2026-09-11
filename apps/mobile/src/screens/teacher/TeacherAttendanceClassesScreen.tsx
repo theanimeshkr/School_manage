@@ -1,6 +1,6 @@
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -24,6 +24,22 @@ export function TeacherAttendanceClassesScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          onPress={() => navigation.navigate("AttendanceRevisionHistory")}
+          accessibilityRole="button"
+          accessibilityLabel="Attendance revision history"
+          hitSlop={8}
+          style={styles.headerBtn}
+        >
+          <Text style={styles.headerBtnText}>History</Text>
+        </Pressable>
+      ),
+    });
+  }, [navigation]);
 
   const load = useCallback(async () => {
     const token = await getAccessToken();
@@ -77,12 +93,26 @@ export function TeacherAttendanceClassesScreen() {
     <ScrollView
       style={styles.wrap}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
-        setRefreshing(true);
-        void load();
-      }} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            void load();
+          }}
+        />
+      }
     >
       <Text style={styles.lead}>My classes</Text>
+      <Pressable
+        style={styles.historyCard}
+        onPress={() => navigation.navigate("AttendanceRevisionHistory")}
+        accessibilityRole="button"
+        accessibilityLabel="View attendance revision history"
+      >
+        <Text style={styles.historyTitle}>Revision history</Text>
+        <Text style={styles.historyHint}>See attendance changes for your classes</Text>
+      </Pressable>
       {rows.length === 0 ? (
         <Text style={styles.mutedLeft}>No assigned classes yet.</Text>
       ) : (
@@ -127,6 +157,14 @@ const styles = StyleSheet.create({
   muted: { color: "#64748B", textAlign: "center" },
   mutedLeft: { color: "#64748B", fontSize: 16 },
   errorTitle: { fontSize: 18, fontWeight: "700", color: "#0F172A" },
+  historyCard: {
+    backgroundColor: "#EEF2FF",
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+  },
+  historyTitle: { fontSize: 16, fontWeight: "700", color: "#1E3A8A" },
+  historyHint: { color: "#64748B", marginTop: 4, fontSize: 14 },
   card: {
     backgroundColor: "#fff",
     borderRadius: 12,
@@ -136,6 +174,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   className: { fontSize: 17, fontWeight: "700", color: "#0F172A" },
+  headerBtn: { paddingHorizontal: 8, paddingVertical: 4 },
+  headerBtnText: { color: "#1D4ED8", fontWeight: "700", fontSize: 16 },
   btn: {
     backgroundColor: "#0F172A",
     minHeight: 48,

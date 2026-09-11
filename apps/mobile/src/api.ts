@@ -473,6 +473,61 @@ export const api = {
       body: JSON.stringify(body),
     }, accessToken) as Promise<{ sheet: import("./types/attendance").AttendanceSheet }>,
 
+  adminCorrectAttendance: (
+    accessToken: string,
+    body: {
+      attendanceRecordId: string;
+      status: "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
+      reason: string;
+    },
+  ) =>
+    request("/api/v1/attendance/admin-correction", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{
+      attendanceRecord: {
+        id: string;
+        studentId: string;
+        status: string;
+        onDate: string;
+      };
+    }>,
+
+  /** Own attendance only — school/student resolved from the access token. */
+  getMyAttendance: (accessToken: string) =>
+    request("/api/v1/attendance/me", { method: "GET" }, accessToken) as Promise<
+      import("./types/attendance").StudentAttendanceMe
+    >,
+
+  listAttendanceRevisions: (
+    accessToken: string,
+    params: {
+      attendanceRecordId?: string;
+      studentId?: string;
+      actorUserId?: string;
+      sectionId?: string;
+      fromDate?: string;
+      toDate?: string;
+      cursor?: string;
+      take?: number;
+    } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (params.attendanceRecordId) query.set("attendanceRecordId", params.attendanceRecordId);
+    if (params.studentId) query.set("studentId", params.studentId);
+    if (params.actorUserId) query.set("actorUserId", params.actorUserId);
+    if (params.sectionId) query.set("sectionId", params.sectionId);
+    if (params.fromDate) query.set("fromDate", params.fromDate);
+    if (params.toDate) query.set("toDate", params.toDate);
+    if (params.cursor) query.set("cursor", params.cursor);
+    if (params.take) query.set("take", String(params.take));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request(`/api/v1/attendance/revisions${suffix}`, { method: "GET" }, accessToken) as Promise<{
+      revisions: import("./types/attendance").AttendanceRevisionItem[];
+      nextCursor: string | null;
+    }>;
+  },
+
   listPeriods: (accessToken: string, params: { status?: "ACTIVE" | "INACTIVE" | "ALL" } = {}) => {
     const query = new URLSearchParams();
     if (params.status) query.set("status", params.status);
@@ -563,4 +618,156 @@ export const api = {
 
   deleteTimetableSlot: (accessToken: string, slotId: string) =>
     request(`/api/v1/timetable/${slotId}`, { method: "DELETE" }, accessToken),
+
+  listLeaveRequests: (
+    accessToken: string,
+    params: {
+      status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "ALL";
+      requesterType?: "STUDENT" | "TEACHER";
+      cursor?: string;
+      take?: number;
+    } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set("status", params.status);
+    if (params.requesterType) query.set("requesterType", params.requesterType);
+    if (params.cursor) query.set("cursor", params.cursor);
+    if (params.take) query.set("take", String(params.take));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request(`/api/v1/leave-requests${suffix}`, { method: "GET" }, accessToken) as Promise<{
+      leaves: import("./types/leave").LeaveRequestItem[];
+      nextCursor: string | null;
+    }>;
+  },
+
+  getLeaveRequest: (accessToken: string, leaveId: string) =>
+    request(`/api/v1/leave-requests/${leaveId}`, { method: "GET" }, accessToken) as Promise<{
+      leave: import("./types/leave").LeaveRequestItem;
+    }>,
+
+  createLeaveRequest: (
+    accessToken: string,
+    body: { startDate: string; endDate: string; reason: string },
+  ) =>
+    request("/api/v1/leave-requests", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ leave: import("./types/leave").LeaveRequestItem }>,
+
+  decideLeaveRequest: (
+    accessToken: string,
+    leaveId: string,
+    body: { status: "APPROVED" | "REJECTED"; note?: string },
+  ) =>
+    request(`/api/v1/leave-requests/${leaveId}/decide`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ leave: import("./types/leave").LeaveRequestItem }>,
+
+  cancelLeaveRequest: (accessToken: string, leaveId: string) =>
+    request(`/api/v1/leave-requests/${leaveId}/cancel`, {
+      method: "POST",
+    }, accessToken) as Promise<{ leave: import("./types/leave").LeaveRequestItem }>,
+
+  listNotices: (
+    accessToken: string,
+    params: {
+      status?: "DRAFT" | "PUBLISHED" | "ARCHIVED" | "ALL";
+      cursor?: string;
+      take?: number;
+    } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set("status", params.status);
+    if (params.cursor) query.set("cursor", params.cursor);
+    if (params.take) query.set("take", String(params.take));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request(`/api/v1/notices${suffix}`, { method: "GET" }, accessToken) as Promise<{
+      notices: import("./types/notice").NoticeItem[];
+      nextCursor: string | null;
+    }>;
+  },
+
+  getNotice: (accessToken: string, noticeId: string) =>
+    request(`/api/v1/notices/${noticeId}`, { method: "GET" }, accessToken) as Promise<{
+      notice: import("./types/notice").NoticeItem;
+    }>,
+
+  createNotice: (
+    accessToken: string,
+    body: {
+      title: string;
+      body: string;
+      audience?: "ALL" | "STUDENT" | "TEACHER";
+      publish?: boolean;
+    },
+  ) =>
+    request("/api/v1/notices", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ notice: import("./types/notice").NoticeItem }>,
+
+  updateNotice: (
+    accessToken: string,
+    noticeId: string,
+    body: {
+      title?: string;
+      body?: string;
+      audience?: "ALL" | "STUDENT" | "TEACHER";
+    },
+  ) =>
+    request(`/api/v1/notices/${noticeId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }, accessToken) as Promise<{ notice: import("./types/notice").NoticeItem }>,
+
+  setNoticeStatus: (
+    accessToken: string,
+    noticeId: string,
+    status: "PUBLISHED" | "ARCHIVED",
+  ) =>
+    request(`/api/v1/notices/${noticeId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }, accessToken) as Promise<{ notice: import("./types/notice").NoticeItem }>,
+
+  deleteNotice: (accessToken: string, noticeId: string) =>
+    request(`/api/v1/notices/${noticeId}`, { method: "DELETE" }, accessToken) as Promise<{
+      ok: true;
+    }>,
+
+  listNotifications: (
+    accessToken: string,
+    params: { cursor?: string; take?: number; unreadOnly?: boolean } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (params.cursor) query.set("cursor", params.cursor);
+    if (params.take) query.set("take", String(params.take));
+    if (params.unreadOnly) query.set("unreadOnly", "true");
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request(`/api/v1/notifications${suffix}`, { method: "GET" }, accessToken) as Promise<{
+      notifications: import("./types/notification").NotificationItem[];
+      nextCursor: string | null;
+    }>;
+  },
+
+  getNotificationUnreadCount: (accessToken: string) =>
+    request("/api/v1/notifications/unread-count", { method: "GET" }, accessToken) as Promise<{
+      count: number;
+    }>,
+
+  getNotification: (accessToken: string, notificationId: string) =>
+    request(`/api/v1/notifications/${notificationId}`, { method: "GET" }, accessToken) as Promise<{
+      notification: import("./types/notification").NotificationItem;
+    }>,
+
+  markNotificationRead: (accessToken: string, notificationId: string) =>
+    request(`/api/v1/notifications/${notificationId}/read`, {
+      method: "POST",
+    }, accessToken) as Promise<{ notification: import("./types/notification").NotificationItem }>,
+
+  markAllNotificationsRead: (accessToken: string) =>
+    request("/api/v1/notifications/read-all", { method: "POST" }, accessToken) as Promise<{
+      updated: number;
+    }>,
 };

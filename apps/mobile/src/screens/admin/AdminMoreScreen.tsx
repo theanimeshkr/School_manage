@@ -22,6 +22,10 @@ type MoreMenuKey = Exclude<
   | "PeriodDetails"
   | "EditPeriod"
   | "CreateTimetableEntry"
+  | "LeaveDetails"
+  | "NoticeCreate"
+  | "NoticeDetails"
+  | "NotificationDetails"
 >;
 
 const ITEMS: Array<{
@@ -35,6 +39,11 @@ const ITEMS: Array<{
   { key: "Periods", label: "Periods", hint: "School day time slots" },
   { key: "Timetable", label: "Timetable", hint: "Weekly class schedule" },
   { key: "Attendance", label: "Attendance", hint: "Registers and corrections" },
+  {
+    key: "AttendanceRevisionHistory",
+    label: "Attendance revisions",
+    hint: "Who changed what, and when",
+  },
   { key: "Exams", label: "Exams", hint: "Papers, marks, results" },
   { key: "Leave", label: "Leave", hint: "Approve or reject requests" },
   { key: "Notices", label: "Notices", hint: "School announcements" },

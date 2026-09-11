@@ -50,7 +50,7 @@ attendanceRouter.get(
 
 attendanceRouter.put(
   "/attendance/sheet",
-  requireRole("ADMIN", "TEACHER"),
+  requireRole("TEACHER"),
   asyncHandler(async (req, res) => {
     const auth = getAuth(req);
     const body = z
@@ -107,7 +107,7 @@ attendanceRouter.get(
 
 attendanceRouter.post(
   "/attendance/mark",
-  requireRole("ADMIN", "TEACHER"),
+  requireRole("TEACHER"),
   asyncHandler(async (req, res) => {
     const auth = getAuth(req);
     const body = z
@@ -138,11 +138,58 @@ attendanceRouter.post(
   }),
 );
 
+attendanceRouter.post(
+  "/attendance/admin-correction",
+  requireRole("ADMIN"),
+  asyncHandler(async (req, res) => {
+    const auth = getAuth(req);
+    const body = z
+      .object({
+        attendanceRecordId: z.string().uuid(),
+        status: dailyStatus,
+        reason: z.string().max(200),
+      })
+      .parse(req.body);
+    res.json(
+      await attendance.adminCorrectAttendance(
+        { schoolId: auth.schoolId, actorUserId: auth.userId, role: auth.role },
+        body,
+      ),
+    );
+  }),
+);
+
 attendanceRouter.get(
   "/attendance/me",
   requireRole("STUDENT"),
   asyncHandler(async (req, res) => {
     const auth = getAuth(req);
     res.json(await attendance.myAttendance(auth.schoolId, auth.userId));
+  }),
+);
+
+attendanceRouter.get(
+  "/attendance/revisions",
+  requireRole("ADMIN", "TEACHER"),
+  asyncHandler(async (req, res) => {
+    const auth = getAuth(req);
+    const query = z
+      .object({
+        attendanceRecordId: z.string().uuid().optional(),
+        studentId: z.string().uuid().optional(),
+        actorUserId: z.string().uuid().optional(),
+        sectionId: z.string().uuid().optional(),
+        fromDate: z.string().optional(),
+        toDate: z.string().optional(),
+        cursor: z.string().uuid().optional(),
+        take: z.coerce.number().int().min(1).max(50).optional(),
+      })
+      .parse(req.query);
+    res.json(
+      await attendance.listAttendanceRevisions(
+        { schoolId: auth.schoolId, actorUserId: auth.userId, role: auth.role },
+        query,
+      ),
+    );
   }),
 );

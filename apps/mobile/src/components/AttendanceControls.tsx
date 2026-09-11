@@ -12,11 +12,13 @@ export function defaultLocalStatus(
 }
 
 export function AttendanceSummaryBar(props: {
-  students: Array<{ status: Exclude<AttendanceStatus, "HOLIDAY"> }>;
+  students: Array<{ status: Exclude<AttendanceStatus, "HOLIDAY"> | null }>;
 }) {
   const counts = useMemo(() => {
     const next = { PRESENT: 0, ABSENT: 0, LATE: 0, EXCUSED: 0, total: props.students.length };
-    for (const row of props.students) next[row.status] += 1;
+    for (const row of props.students) {
+      if (row.status) next[row.status] += 1;
+    }
     return next;
   }, [props.students]);
 

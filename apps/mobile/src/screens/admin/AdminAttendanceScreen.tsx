@@ -14,7 +14,6 @@ import {
 import { api } from "../../api";
 import {
   AttendanceSummaryBar,
-  SaveAttendanceButton,
   StatusPicker,
   defaultLocalStatus,
   sheetHeading,
@@ -26,6 +25,8 @@ import type { AcademicYear } from "../../types/academic";
 import type { AttendanceSheet } from "../../types/attendance";
 import type { CatalogClass } from "../../types/catalog";
 
+type DailyStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
+
 export function AdminAttendanceScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<MoreStackParamList>>();
   const [years, setYears] = useState<AcademicYear[]>([]);
@@ -35,8 +36,9 @@ export function AdminAttendanceScreen() {
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [date, setDate] = useState("");
   const [sheet, setSheet] = useState<AttendanceSheet | null>(null);
-  const [local, setLocal] = useState<Record<string, ReturnType<typeof defaultLocalStatus>>>({});
-  const [initial, setInitial] = useState<Record<string, ReturnType<typeof defaultLocalStatus>>>({});
+  const [local, setLocal] = useState<Record<string, DailyStatus>>({});
+  const [initial, setInitial] = useState<Record<string, DailyStatus | null>>({});
+  const [reason, setReason] = useState("");
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
@@ -48,10 +50,17 @@ export function AdminAttendanceScreen() {
     [classes, classId],
   );
 
-  const dirty = useMemo(
-    () => Object.keys(local).some((id) => local[id] !== initial[id]),
-    [local, initial],
-  );
+  const corrections = useMemo(() => {
+    if (!sheet) return [];
+    return sheet.students.filter((row) => {
+      if (!row.attendanceRecordId) return false;
+      const next = local[row.studentId];
+      const prev = initial[row.studentId];
+      return next && prev && next !== prev;
+    });
+  }, [sheet, local, initial]);
+
+  const dirty = corrections.length > 0;
 
   useEffect(() => {
     (async () => {
@@ -79,7 +88,7 @@ export function AdminAttendanceScreen() {
     const unsub = navigation.addListener("beforeRemove", (e) => {
       if (!dirty || saving) return;
       e.preventDefault();
-      Alert.alert("Discard attendance changes?", "Statuses you changed will not be saved.", [
+      Alert.alert("Discard corrections?", "Status changes will not be saved.", [
         { text: "Keep editing", style: "cancel" },
         { text: "Discard", style: "destructive", onPress: () => navigation.dispatch(e.data.action) },
       ]);
@@ -88,15 +97,22 @@ export function AdminAttendanceScreen() {
   }, [dirty, navigation, saving]);
 
   function applySheet(next: AttendanceSheet) {
-    const map: Record<string, ReturnType<typeof defaultLocalStatus>> = {};
-    for (const row of next.students) map[row.studentId] = defaultLocalStatus(row.status);
+    const map: Record<string, DailyStatus> = {};
+    const base: Record<string, DailyStatus | null> = {};
+    for (const row of next.students) {
+      base[row.studentId] = row.status && row.status !== "HOLIDAY" ? row.status : null;
+      if (row.status && row.status !== "HOLIDAY") {
+        map[row.studentId] = defaultLocalStatus(row.status);
+      }
+    }
     setSheet(next);
     setLocal(map);
-    setInitial(map);
+    setInitial(base);
     setDate(next.date);
     setYearId(next.academicYear.id);
     setClassId(next.class.id);
     setSectionId(next.section.id);
+    setReason("");
   }
 
   async function loadSheet() {
@@ -125,29 +141,47 @@ export function AdminAttendanceScreen() {
     }
   }
 
-  async function save() {
-    if (saving || !sheet?.canMark || !yearId || !classId || !sectionId) return;
+  async function submitCorrections() {
+    if (saving || !sheet || corrections.length === 0) return;
+    const trimmed = reason.trim();
+    if (trimmed.length < 2) {
+      setError("Enter a reason for the administrative correction.");
+      return;
+    }
     const token = await getAccessToken();
     if (!token) return;
     setSaving(true);
     setError(null);
     try {
-      const res = await api.saveAttendanceSheet(token, {
-        academicYearId: yearId,
-        classId,
-        sectionId,
-        date,
-        records: Object.entries(local).map(([studentId, status]) => ({ studentId, status })),
+      for (const row of corrections) {
+        const recordId = row.attendanceRecordId;
+        const status = local[row.studentId];
+        if (!recordId || !status) continue;
+        await api.adminCorrectAttendance(token, {
+          attendanceRecordId: recordId,
+          status,
+          reason: trimmed,
+        });
+      }
+      const res = await api.getAttendanceSheet(token, {
+        academicYearId: sheet.academicYear.id,
+        classId: sheet.class.id,
+        sectionId: sheet.section.id,
+        date: sheet.date,
       });
       applySheet(res.sheet);
-      setSavedMessage("Attendance saved.");
+      setSavedMessage(
+        corrections.length === 1
+          ? "Administrative correction saved."
+          : `${corrections.length} administrative corrections saved.`,
+      );
     } catch (e) {
       const message =
         e instanceof Error && /network/i.test(e.message)
           ? "Could not reach the school server. Check your connection."
           : e instanceof Error
             ? e.message
-            : "Could not save attendance.";
+            : "Could not save correction.";
       setError(message);
     } finally {
       setSaving(false);
@@ -155,10 +189,12 @@ export function AdminAttendanceScreen() {
   }
 
   const rows =
-    sheet?.students.map((row) => ({
-      ...row,
-      status: local[row.studentId] ?? defaultLocalStatus(row.status),
-    })) ?? [];
+    sheet?.students.map((row) => {
+      const status =
+        local[row.studentId] ??
+        (row.status && row.status !== "HOLIDAY" ? row.status : null);
+      return { ...row, status };
+    }) ?? [];
 
   function Chip({
     label,
@@ -183,9 +219,22 @@ export function AdminAttendanceScreen() {
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Text style={styles.lead}>
+        Monitor attendance and apply administrative corrections when needed. Routine marking is done by
+        teachers.
+      </Text>
       {catalogError ? <Text style={styles.error}>{catalogError}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {savedMessage ? <Text style={styles.success}>{savedMessage}</Text> : null}
+
+      <Pressable
+        style={styles.historyLink}
+        onPress={() => navigation.navigate("AttendanceRevisionHistory")}
+        accessibilityRole="button"
+        accessibilityLabel="View attendance revision history"
+      >
+        <Text style={styles.historyLinkText}>View revision history</Text>
+      </Pressable>
 
       <Text style={styles.label}>Academic year</Text>
       <View style={styles.chips}>
@@ -260,25 +309,51 @@ export function AdminAttendanceScreen() {
               <View key={row.studentId} style={styles.row}>
                 <Text style={styles.name}>{row.name}</Text>
                 <Text style={styles.meta}>{row.admissionNumber}</Text>
-                <StatusPicker
-                  value={row.status}
-                  disabled={!sheet.canMark || saving}
-                  onChange={(status) => setLocal((prev) => ({ ...prev, [row.studentId]: status }))}
-                />
+                {row.attendanceRecordId ? (
+                  <StatusPicker
+                    value={defaultLocalStatus(row.status)}
+                    disabled={saving}
+                    onChange={(status) =>
+                      setLocal((prev) => ({ ...prev, [row.studentId]: status }))
+                    }
+                  />
+                ) : (
+                  <Text style={styles.unmarked}>Not marked — teachers take routine attendance</Text>
+                )}
               </View>
             ))
           )}
-          {error ? (
-            <Pressable style={styles.secondary} onPress={() => void save()}>
-              <Text style={styles.secondaryText}>Retry save</Text>
-            </Pressable>
-          ) : null}
-          <SaveAttendanceButton
-            submitting={saving}
-            disabled={!sheet.canMark}
-            onPress={() => void save()}
-          />
-          {!sheet.canMark ? <Text style={styles.muted}>This sheet is read-only.</Text> : null}
+
+          {dirty ? (
+            <>
+              <Text style={styles.label}>Correction reason (required)</Text>
+              <TextInput
+                style={[styles.input, styles.area]}
+                value={reason}
+                onChangeText={setReason}
+                placeholder="Why is this administrative correction needed?"
+                placeholderTextColor="#94A3B8"
+                multiline
+              />
+              <Pressable
+                style={[styles.btn, saving && styles.disabled]}
+                disabled={saving}
+                onPress={() => void submitCorrections()}
+              >
+                {saving ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.btnText}>
+                    Submit {corrections.length} correction{corrections.length === 1 ? "" : "s"}
+                  </Text>
+                )}
+              </Pressable>
+            </>
+          ) : (
+            <Text style={styles.muted}>
+              Change a marked status above to start an administrative correction.
+            </Text>
+          )}
         </>
       ) : null}
     </ScrollView>
@@ -289,6 +364,7 @@ const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: "#F1F5F9" },
   content: { padding: 16, paddingBottom: 40 },
   center: { alignItems: "center", paddingVertical: 24, gap: 8 },
+  lead: { color: "#64748B", fontSize: 15, marginBottom: 12, lineHeight: 21 },
   h1: { fontSize: 18, fontWeight: "700", color: "#0F172A", marginBottom: 8 },
   label: { fontSize: 14, fontWeight: "600", color: "#334155", marginBottom: 6, marginTop: 12 },
   input: {
@@ -299,6 +375,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#0F172A",
   },
+  area: { minHeight: 88, paddingTop: 12, textAlignVertical: "top" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     minHeight: 40,
@@ -319,9 +396,22 @@ const styles = StyleSheet.create({
     backgroundColor: "#E2E8F0",
   },
   secondaryText: { color: "#0F172A", fontWeight: "700" },
+  btn: {
+    marginTop: 14,
+    backgroundColor: "#0F172A",
+    minHeight: 48,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnText: { color: "#fff", fontWeight: "700" },
+  disabled: { opacity: 0.6 },
   error: { color: "#B91C1C", fontSize: 15, marginBottom: 8 },
   success: { color: "#15803D", fontSize: 15, marginBottom: 8, fontWeight: "600" },
+  historyLink: { marginBottom: 4 },
+  historyLinkText: { color: "#1D4ED8", fontWeight: "600", fontSize: 15 },
   muted: { color: "#64748B", marginTop: 8 },
+  unmarked: { color: "#94A3B8", marginTop: 8, fontSize: 13 },
   row: { backgroundColor: "#fff", borderRadius: 12, padding: 14, marginBottom: 8 },
   name: { fontSize: 16, fontWeight: "700", color: "#0F172A" },
   meta: { color: "#64748B", marginTop: 2, fontSize: 14 },

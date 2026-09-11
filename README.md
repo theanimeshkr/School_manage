@@ -17,7 +17,17 @@ Mobile-only school management platform: one Expo Android APK (student, teacher, 
 5. API: `npm run dev:api` (http://localhost:4000)
 6. Mobile: `npm run dev:mobile`
 
-Seed admin mobile: `+919999999999`. With `OTP_DEV_ECHO=true`, the OTP is returned in the request-OTP JSON and printed in the API logs.
+### Demo accounts (DEVELOPMENT ONLY)
+
+These mobiles are created by `npm run db:seed`. There are no passwords — use the normal OTP login. With `OTP_DEV_ECHO=true`, the OTP is returned in the request-OTP JSON and printed in the API logs.
+
+| Role | Mobile | Name |
+| --- | --- | --- |
+| ADMIN | `+919999999999` | Principal |
+| TEACHER | `+919999999997` | Demo Teacher |
+| STUDENT | `+919999999998` | Demo Student |
+
+The demo teacher is assigned to Grade 10-A (Mathematics) for academic year 2026-27. The demo student is enrolled in that section and has a small attendance history for smoke tests. Re-running the seed is idempotent.
 
 ## First principal
 
