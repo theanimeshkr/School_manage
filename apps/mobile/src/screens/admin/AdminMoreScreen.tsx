@@ -77,7 +77,7 @@ export function AdminMoreScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 32 },
   lead: { fontSize: 16, color: "#64748B", marginBottom: 12 },
   row: {

@@ -15,13 +15,13 @@ import {
 import { AcademicYearDetailsScreen } from "../screens/admin/AcademicYearDetailsScreen";
 import { AcademicYearsScreen } from "../screens/admin/AcademicYearsScreen";
 import { AdminDashboardScreen } from "../screens/admin/AdminDashboardScreen";
+import { AdminExamsScreen } from "../screens/admin/AdminExamsScreen";
 import { AdminMoreScreen } from "../screens/admin/AdminMoreScreen";
 import { AdminSettingsScreen } from "../screens/admin/AdminSettingsScreen";
 import { ChangeStudentMobileScreen } from "../screens/admin/ChangeStudentMobileScreen";
 import { AdminAttendanceScreen } from "../screens/admin/AdminAttendanceScreen";
 import { AttendanceRevisionHistoryScreen } from "../screens/admin/AttendanceRevisionHistoryScreen";
 import { AdminTimetableScreen } from "../screens/admin/AdminTimetableScreen";
-import { ComingSoonScreen } from "../screens/admin/ComingSoonScreen";
 import { ClassDetailsScreen } from "../screens/admin/ClassDetailsScreen";
 import { ClassesScreen } from "../screens/admin/ClassesScreen";
 import { CreateClassScreen } from "../screens/admin/CreateClassScreen";
@@ -100,7 +100,7 @@ function StudentDetailsRoute({
 
 function AdminStudentsStack() {
   return (
-    <StudentsStack.Navigator>
+    <StudentsStack.Navigator screenOptions={{ contentStyle: { backgroundColor: "transparent" } }}>
       <StudentsStack.Screen name="StudentList" options={{ title: "Students" }}>
         {() => <StudentListScreen />}
       </StudentsStack.Screen>
@@ -144,7 +144,7 @@ function AdminStudentsStack() {
 
 function AdminMoreStack({ onLogout }: { onLogout: () => void }) {
   return (
-    <MoreStack.Navigator>
+    <MoreStack.Navigator screenOptions={{ contentStyle: { backgroundColor: "transparent" } }}>
       <MoreStack.Screen name="MoreHome" options={{ title: "More" }}>
         {() => <AdminMoreScreen />}
       </MoreStack.Screen>
@@ -240,7 +240,7 @@ function AdminMoreStack({ onLogout }: { onLogout: () => void }) {
         {() => <CreateTimetableEntryScreen />}
       </MoreStack.Screen>
       <MoreStack.Screen name="Exams" options={{ title: "Exams" }}>
-        {() => <ComingSoonScreen title="Exams" />}
+        {() => <AdminExamsScreen />}
       </MoreStack.Screen>
       <MoreStack.Screen name="Leave" options={{ title: "Leave requests" }}>
         {() => <AdminLeaveListScreen />}
@@ -281,6 +281,7 @@ export function StudentShell({ onLogout }: { onLogout: () => void }) {
         tabBarActiveTintColor: "#0F172A",
         tabBarInactiveTintColor: "#94A3B8",
         tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        sceneStyle: { backgroundColor: "transparent" },
         tabBarStyle: {
           backgroundColor: "#fff",
           borderTopColor: "#E2E8F0",
@@ -326,7 +327,7 @@ export function StudentShell({ onLogout }: { onLogout: () => void }) {
 
 function TeacherAttendanceNav() {
   return (
-    <TeacherAttendanceStack.Navigator>
+    <TeacherAttendanceStack.Navigator screenOptions={{ contentStyle: { backgroundColor: "transparent" } }}>
       <TeacherAttendanceStack.Screen name="MyClasses" options={{ title: "Attendance" }}>
         {() => <TeacherAttendanceClassesScreen />}
       </TeacherAttendanceStack.Screen>
@@ -354,6 +355,7 @@ export function TeacherShell({ onLogout }: { onLogout: () => void }) {
         tabBarActiveTintColor: "#0F172A",
         tabBarInactiveTintColor: "#94A3B8",
         tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        sceneStyle: { backgroundColor: "transparent" },
         tabBarStyle: {
           backgroundColor: "#fff",
           borderTopColor: "#E2E8F0",
@@ -403,7 +405,7 @@ export function TeacherShell({ onLogout }: { onLogout: () => void }) {
 
 function AdminTeachersStack() {
   return (
-    <TeachersStack.Navigator>
+    <TeachersStack.Navigator screenOptions={{ contentStyle: { backgroundColor: "transparent" } }}>
       <TeachersStack.Screen name="TeacherList" options={{ title: "Teachers" }}>
         {() => <TeacherListScreen />}
       </TeachersStack.Screen>
@@ -484,6 +486,7 @@ export function AdminShell({ onLogout }: { onLogout: () => void }) {
         tabBarActiveTintColor: "#0F172A",
         tabBarInactiveTintColor: "#94A3B8",
         tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        sceneStyle: { backgroundColor: "transparent" },
         tabBarStyle: {
           backgroundColor: "#fff",
           borderTopColor: "#E2E8F0",

@@ -112,9 +112,20 @@ export function AdminDashboardScreen() {
   }
 
   const d = state.data;
-  const att = d.attendanceToday;
-  const publishedNotices = d.recentNotices.filter((n) => n.status === "PUBLISHED");
-  const draftNotices = d.recentNotices.filter((n) => n.status === "DRAFT");
+  const notices = d.recentNotices ?? [];
+  const att = d.attendanceToday ?? { expected: 0, marked: 0, unmarked: 0 };
+  const totals = d.totals ?? { students: 0, teachers: 0, activeClasses: 0 };
+  if (!d.school?.name) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.errorTitle}>Couldn’t load dashboard</Text>
+        <Text style={styles.muted}>The school overview was incomplete. Pull to refresh after signing in again.</Text>
+      </View>
+    );
+  }
+  const publishedNotices = notices.filter((n) => n.status === "PUBLISHED");
+  const draftNotices = notices.filter((n) => n.status === "DRAFT");
+  const pendingLeave = d.pendingLeaveCount ?? 0;
   const displayName = adminName ? firstName(adminName) : null;
 
   return (
@@ -138,19 +149,19 @@ export function AdminDashboardScreen() {
         <View style={styles.stats}>
           <Stat
             label="Students"
-            value={d.totals.students}
+            value={totals.students}
             icon="people-outline"
             onPress={() => goStudents()}
           />
           <Stat
             label="Teachers"
-            value={d.totals.teachers}
+            value={totals.teachers}
             icon="school-outline"
             onPress={() => goTeachers()}
           />
           <Stat
             label="Classes"
-            value={d.totals.activeClasses}
+            value={totals.activeClasses}
             icon="library-outline"
             onPress={() => goMore("Classes")}
           />
@@ -183,17 +194,17 @@ export function AdminDashboardScreen() {
             accessibilityLabel="Open leave requests"
           >
             <Text style={styles.todayLabel}>Pending leave</Text>
-            <Text style={styles.todayValue}>{d.pendingLeaveCount}</Text>
+            <Text style={styles.todayValue}>{pendingLeave}</Text>
             <Text style={styles.todayHint}>
-              {d.pendingLeaveCount === 0 ? "All clear" : "Needs review"}
+              {pendingLeave === 0 ? "All clear" : "Needs review"}
             </Text>
           </Pressable>
         </View>
 
-        {(d.pendingLeaveCount > 0 || draftNotices.length > 0) && (
+        {(pendingLeave > 0 || draftNotices.length > 0) && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Needs attention</Text>
-            {d.pendingLeaveCount > 0 ? (
+            {pendingLeave > 0 ? (
               <Pressable
                 style={styles.attentionRow}
                 onPress={() => goMore("Leave")}
@@ -201,8 +212,8 @@ export function AdminDashboardScreen() {
               >
                 <Ionicons name="document-text-outline" size={18} color="#92400E" />
                 <Text style={styles.attentionText}>
-                  {d.pendingLeaveCount} leave request
-                  {d.pendingLeaveCount === 1 ? "" : "s"} awaiting decision
+                  {pendingLeave} leave request
+                  {pendingLeave === 1 ? "" : "s"} awaiting decision
                 </Text>
               </Pressable>
             ) : null}
@@ -283,10 +294,10 @@ export function AdminDashboardScreen() {
             <Text style={styles.cardTitle}>Recent notices</Text>
             <Text style={styles.link}>Manage</Text>
           </View>
-          {d.recentNotices.length === 0 ? (
+          {notices.length === 0 ? (
             <Text style={styles.empty}>No notices yet.</Text>
           ) : (
-            d.recentNotices.slice(0, 4).map((n, index) => (
+            notices.slice(0, 4).map((n, index) => (
               <View key={n.id} style={[styles.noticeRow, index === 0 && styles.rowFirst]}>
                 <Text style={styles.noticeTitle} numberOfLines={1}>
                   {n.title}
@@ -299,7 +310,7 @@ export function AdminDashboardScreen() {
               </View>
             ))
           )}
-          {publishedNotices.length === 0 && d.recentNotices.length > 0 ? (
+          {publishedNotices.length === 0 && notices.length > 0 ? (
             <Text style={styles.hint}>No published notices in this list.</Text>
           ) : null}
         </Pressable>
@@ -329,15 +340,15 @@ function Stat({
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#F1F5F9" },
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  safe: { flex: 1, backgroundColor: "transparent" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40 },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     gap: 8,
   },
   muted: { color: "#64748B", textAlign: "center" },
@@ -428,7 +439,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
   },

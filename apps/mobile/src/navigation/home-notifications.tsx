@@ -1,9 +1,10 @@
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useCallback } from "react";
-import { Pressable, Text } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../api";
 import { StudentHomeScreen } from "../screens/student/StudentHomeScreen";
+import { AccountScreen } from "../screens/account/AccountScreen";
 import { NotificationDetailsScreen } from "../screens/notifications/NotificationDetailsScreen";
 import {
   NotificationListScreen,
@@ -14,10 +15,12 @@ import { getAccessToken } from "../session";
 
 type StudentHomeParamList = {
   HomeMain: undefined;
+  Account: undefined;
 } & NotificationsParamList;
 
 type TeacherHomeParamList = {
   HomeMain: undefined;
+  Account: undefined;
 } & NotificationsParamList;
 
 const StudentStack = createNativeStackNavigator<StudentHomeParamList>();
@@ -53,26 +56,41 @@ export function StudentHomeStack({
   );
 
   return (
-    <StudentStack.Navigator>
+    <StudentStack.Navigator screenOptions={{ contentStyle: { backgroundColor: "transparent" } }}>
       <StudentStack.Screen
         name="HomeMain"
         options={({ navigation }) => ({
           title: "Home",
           headerRight: () => (
-            <Pressable
-              onPress={() => navigation.navigate("NotificationList")}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Notifications"
-            >
-              <Text style={{ color: "#1D4ED8", fontWeight: "700", paddingHorizontal: 8 }}>
-                Inbox
-              </Text>
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Pressable
+                onPress={() => navigation.navigate("NotificationList")}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Notifications"
+              >
+                <Text style={{ color: "#1D4ED8", fontWeight: "700", paddingHorizontal: 8 }}>
+                  Inbox
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => navigation.navigate("Account")}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Account"
+              >
+                <Text style={{ color: "#0F172A", fontWeight: "700", paddingHorizontal: 8 }}>
+                  Account
+                </Text>
+              </Pressable>
+            </View>
           ),
         })}
       >
-        {() => <StudentHomeScreen onLogout={onLogout} />}
+        {() => <StudentHomeScreen />}
+      </StudentStack.Screen>
+      <StudentStack.Screen name="Account" options={{ title: "Account" }}>
+        {() => <AccountScreen onLogout={onLogout} />}
       </StudentStack.Screen>
       <StudentStack.Screen
         name="NotificationList"
@@ -111,26 +129,41 @@ export function TeacherHomeStack({
   );
 
   return (
-    <TeacherStack.Navigator>
+    <TeacherStack.Navigator screenOptions={{ contentStyle: { backgroundColor: "transparent" } }}>
       <TeacherStack.Screen
         name="HomeMain"
         options={({ navigation }) => ({
           title: "Dashboard",
           headerRight: () => (
-            <Pressable
-              onPress={() => navigation.navigate("NotificationList")}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Notifications"
-            >
-              <Text style={{ color: "#1D4ED8", fontWeight: "700", paddingHorizontal: 8 }}>
-                Inbox
-              </Text>
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Pressable
+                onPress={() => navigation.navigate("NotificationList")}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Notifications"
+              >
+                <Text style={{ color: "#1D4ED8", fontWeight: "700", paddingHorizontal: 8 }}>
+                  Inbox
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => navigation.navigate("Account")}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Account"
+              >
+                <Text style={{ color: "#0F172A", fontWeight: "700", paddingHorizontal: 8 }}>
+                  Account
+                </Text>
+              </Pressable>
+            </View>
           ),
         })}
       >
-        {() => <TeacherDashboardScreen onLogout={onLogout} />}
+        {() => <TeacherDashboardScreen />}
+      </TeacherStack.Screen>
+      <TeacherStack.Screen name="Account" options={{ title: "Account" }}>
+        {() => <AccountScreen onLogout={onLogout} />}
       </TeacherStack.Screen>
       <TeacherStack.Screen
         name="NotificationList"

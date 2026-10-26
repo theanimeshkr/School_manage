@@ -7,6 +7,8 @@ function required(name: string): string {
 }
 
 export const config = {
+  /** Bind address for local/LAN access. Default 0.0.0.0 so phones on Wi‑Fi can reach the API. */
+  host: process.env.HOST ?? "0.0.0.0",
   port: Number(process.env.PORT ?? 4000),
   jwtAccessSecret: required("JWT_ACCESS_SECRET"),
   jwtAccessTtl: process.env.JWT_ACCESS_TTL ?? "15m",

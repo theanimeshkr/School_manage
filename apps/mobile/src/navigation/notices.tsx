@@ -9,7 +9,7 @@ const Stack = createNativeStackNavigator<ConsumerNoticesParamList>();
 
 export function ConsumerNoticesStack() {
   return (
-    <Stack.Navigator>
+    <Stack.Navigator screenOptions={{ contentStyle: { backgroundColor: "transparent" } }}>
       <Stack.Screen name="NoticeList" options={{ title: "Notices" }}>
         {() => <NoticeListScreen />}
       </Stack.Screen>

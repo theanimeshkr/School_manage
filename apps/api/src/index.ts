@@ -4,8 +4,17 @@ import { prisma } from "./db.js";
 
 const app = createApp();
 
-app.listen(config.port, () => {
-  console.log(`SchoolOS API listening on :${config.port}`);
+const server = app.listen(config.port, config.host, () => {
+  console.log(`SchoolOS API listening on http://${config.host}:${config.port}`);
+});
+
+server.on("error", (error) => {
+  console.error(error instanceof Error ? error.message : "Server failed to start");
+  process.exit(1);
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error(reason instanceof Error ? reason.message : "Unhandled rejection");
 });
 
 process.on("SIGINT", async () => {

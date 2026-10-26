@@ -14,7 +14,7 @@ export function ComingSoonScreen({ title, note }: { title: string; note?: string
 const styles = StyleSheet.create({
   center: {
     flex: 1,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     padding: 24,
     justifyContent: "center",
   },

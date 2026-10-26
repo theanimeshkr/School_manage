@@ -69,7 +69,7 @@ function formatPercent(value: number | null) {
   return `${Math.round(value)}%`;
 }
 
-export function StudentHomeScreen({ onLogout }: { onLogout: () => void }) {
+export function StudentHomeScreen() {
   const navigation = useNavigation();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -120,7 +120,7 @@ export function StudentHomeScreen({ onLogout }: { onLogout: () => void }) {
 
   const weekday = useMemo(() => todayWeekday(timeZone), [timeZone]);
   const todayEntries: TimetableSlot[] = useMemo(() => {
-    const day = timetable?.days.find((row) => row.weekday === weekday);
+    const day = timetable?.days?.find((row) => row.weekday === weekday);
     return day?.entries ?? [];
   }, [timetable, weekday]);
 
@@ -230,10 +230,10 @@ export function StudentHomeScreen({ onLogout }: { onLogout: () => void }) {
                 key={entry.id}
                 style={[styles.classRow, index === 0 && styles.classRowFirst]}
               >
-                <Text style={styles.classTime}>{formatTime(entry.period.startTime)}</Text>
+                <Text style={styles.classTime}>{formatTime(entry.period?.startTime ?? "")}</Text>
                 <View style={styles.classBody}>
-                  <Text style={styles.classSubject}>{entry.subject.name}</Text>
-                  <Text style={styles.classMeta}>{entry.teacher.fullName}</Text>
+                  <Text style={styles.classSubject}>{entry.subject?.name ?? "Class"}</Text>
+                  <Text style={styles.classMeta}>{entry.teacher?.fullName ?? ""}</Text>
                 </View>
               </View>
             ))
@@ -286,30 +286,21 @@ export function StudentHomeScreen({ onLogout }: { onLogout: () => void }) {
             ))
           )}
         </Pressable>
-
-        <Pressable
-          style={styles.logout}
-          onPress={onLogout}
-          accessibilityRole="button"
-          accessibilityLabel="Log out"
-        >
-          <Text style={styles.logoutText}>Log out</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#F1F5F9" },
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  safe: { flex: 1, backgroundColor: "transparent" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40 },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     gap: 8,
   },
   muted: { color: "#64748B", textAlign: "center" },
@@ -343,7 +334,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 8,
@@ -405,13 +396,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   primaryBtnText: { color: "#fff", fontWeight: "600" },
-  logout: {
-    marginTop: 8,
-    minHeight: 48,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FEE2E2",
-  },
-  logoutText: { color: "#991B1B", fontWeight: "700" },
 });

@@ -203,7 +203,7 @@ export function TeacherAttendanceSheetScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40 },
   center: { alignItems: "center", paddingVertical: 24, gap: 8 },
   h1: { fontSize: 20, fontWeight: "700", color: "#0F172A", marginBottom: 12 },

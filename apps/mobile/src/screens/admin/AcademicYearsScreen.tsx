@@ -167,7 +167,7 @@ export function AcademicYearsScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingTop: 16, marginBottom: 8 },
   chip: {
     minHeight: 40,
@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     gap: 12,
   },
   headerAction: { color: "#0F172A", fontWeight: "700", fontSize: 16 },

@@ -78,14 +78,14 @@ export function MyTimetableScreen({ variant }: { variant: "teacher" | "student" 
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40 },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     gap: 8,
   },
   title: { fontSize: 22, fontWeight: "700", color: "#0F172A" },

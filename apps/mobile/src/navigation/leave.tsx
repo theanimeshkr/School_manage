@@ -10,7 +10,7 @@ const Stack = createNativeStackNavigator<PersonalLeaveParamList>();
 
 export function PersonalLeaveStack() {
   return (
-    <Stack.Navigator>
+    <Stack.Navigator screenOptions={{ contentStyle: { backgroundColor: "transparent" } }}>
       <Stack.Screen name="LeaveList" options={{ title: "My leave" }}>
         {() => <MyLeaveListScreen />}
       </Stack.Screen>

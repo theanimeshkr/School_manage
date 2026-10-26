@@ -361,7 +361,7 @@ export function AdminAttendanceScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40 },
   center: { alignItems: "center", paddingVertical: 24, gap: 8 },
   lead: { color: "#64748B", fontSize: 15, marginBottom: 12, lineHeight: 21 },

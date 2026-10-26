@@ -265,7 +265,7 @@ export function StudentListScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   search: {
     margin: 16,
     marginBottom: 8,

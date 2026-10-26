@@ -64,11 +64,15 @@ examsRouter.post(
     const body = z
       .object({
         academicYearId: z.string().uuid(),
-        name: z.string(),
+        name: z.string().trim().min(1).max(120),
         startsOn: z.string().optional(),
         endsOn: z.string().optional(),
       })
       .parse(req.body);
+    const year = await prisma.academicYear.findFirst({
+      where: { id: body.academicYearId, schoolId: auth.schoolId },
+    });
+    if (!year) throw new AppError(404, "Academic year not found", "not_found");
     const exam = await prisma.exam.create({
       data: {
         schoolId: auth.schoolId,
@@ -102,18 +106,39 @@ examsRouter.post(
   "/exams/:examId/papers",
   requireRole("ADMIN"),
   asyncHandler(async (req, res) => {
+    const auth = getAuth(req);
+    const examId = z.string().uuid().parse(req.params.examId);
     const body = z
       .object({
         subjectId: z.string().uuid(),
         classId: z.string().uuid(),
         sectionId: z.string().uuid().optional(),
         gradingSchemeId: z.string().uuid().optional(),
-        maxMarks: z.number(),
-        passingMarks: z.number().optional(),
+        maxMarks: z.number().positive(),
+        passingMarks: z.number().nonnegative().optional(),
       })
       .parse(req.body);
+    const exam = await prisma.exam.findFirst({ where: { id: examId, schoolId: auth.schoolId } });
+    if (!exam) throw new AppError(404, "Exam not found", "not_found");
+    const [subject, schoolClass, section, scheme] = await Promise.all([
+      prisma.subject.findFirst({ where: { id: body.subjectId, schoolId: auth.schoolId } }),
+      prisma.class.findFirst({ where: { id: body.classId, schoolId: auth.schoolId } }),
+      body.sectionId
+        ? prisma.section.findFirst({
+            where: { id: body.sectionId, schoolId: auth.schoolId, classId: body.classId },
+          })
+        : Promise.resolve(null),
+      body.gradingSchemeId
+        ? prisma.gradingScheme.findFirst({
+            where: { id: body.gradingSchemeId, schoolId: auth.schoolId },
+          })
+        : Promise.resolve(null),
+    ]);
+    if (!subject || !schoolClass) throw new AppError(404, "Subject or class not found", "not_found");
+    if (body.sectionId && !section) throw new AppError(404, "Section not found", "not_found");
+    if (body.gradingSchemeId && !scheme) throw new AppError(404, "Grading scheme not found", "not_found");
     const paper = await prisma.examPaper.create({
-      data: { examId: req.params.examId as string, ...body },
+      data: { examId, ...body },
     });
     res.status(201).json({ paper });
   }),
@@ -123,9 +148,13 @@ examsRouter.post(
   "/exams/:examId/status",
   requireRole("ADMIN"),
   asyncHandler(async (req, res) => {
+    const auth = getAuth(req);
+    const examId = z.string().uuid().parse(req.params.examId);
     const body = z.object({ status: z.enum(["DRAFT", "OPEN", "PUBLISHED", "LOCKED"]) }).parse(req.body);
+    const existing = await prisma.exam.findFirst({ where: { id: examId, schoolId: auth.schoolId } });
+    if (!existing) throw new AppError(404, "Exam not found", "not_found");
     const exam = await prisma.exam.update({
-      where: { id: req.params.examId as string },
+      where: { id: existing.id },
       data: { status: body.status },
     });
     res.json({ exam });

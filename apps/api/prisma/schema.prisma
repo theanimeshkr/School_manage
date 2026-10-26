@@ -77,6 +77,7 @@ enum OtpPurpose {
 
 enum FileProvider {
   CLOUDINARY
+  LOCAL
 }
 
 enum Weekday {
@@ -122,6 +123,8 @@ model School {
   notifications        Notification[]
   auditLogs            AuditLog[]
   mobileNumberChanges  MobileNumberChange[]
+  backgroundFileId     String?     @unique
+  backgroundFile       FileObject? @relation("SchoolBackground", fields: [backgroundFileId], references: [id], onDelete: SetNull)
 }
 
 model User {
@@ -723,7 +726,8 @@ model FileObject {
   uploadedBy String
   createdAt  DateTime     @default(now())
 
-  school School @relation(fields: [schoolId], references: [id])
+  school       School  @relation(fields: [schoolId], references: [id])
+  backgroundOf School? @relation("SchoolBackground")
 }
 
 model DevicePushToken {

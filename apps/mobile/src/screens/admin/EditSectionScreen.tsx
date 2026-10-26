@@ -92,9 +92,9 @@ export function EditSectionScreen({ sectionId }: { sectionId: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16 },
-  loader: { flex: 1, backgroundColor: "#F1F5F9" },
+  loader: { flex: 1, backgroundColor: "transparent" },
   label: { fontSize: 14, fontWeight: "600", color: "#334155", marginBottom: 6, marginTop: 12 },
   input: {
     backgroundColor: "#fff",

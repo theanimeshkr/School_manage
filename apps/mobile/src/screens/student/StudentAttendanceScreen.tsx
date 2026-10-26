@@ -88,7 +88,7 @@ export function StudentAttendanceScreen() {
   );
 
   const contextLine = useMemo(() => {
-    if (!data?.records.length) return null;
+    if (!data?.records?.length) return null;
     const first = data.records[0];
     const yearIds = new Set(data.records.map((r) => r.academicYearId));
     const yearPart =
@@ -208,14 +208,14 @@ function HistoryRow({ item }: { item: StudentAttendanceRecord }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40, flexGrow: 1 },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     gap: 8,
   },
   title: { fontSize: 22, fontWeight: "700", color: "#0F172A" },

@@ -11,6 +11,7 @@ import { examsRouter } from "./modules/exams/routes.js";
 import { identityRouter } from "./modules/identity/routes.js";
 import { leaveRouter } from "./modules/leave/routes.js";
 import { noticesRouter } from "./modules/notices/routes.js";
+import { brandingRouter } from "./modules/branding/routes.js";
 import { notificationsRouter } from "./modules/notifications/routes.js";
 import { opsRouter } from "./modules/ops/routes.js";
 import { peopleRouter } from "./modules/people/routes.js";
@@ -22,7 +23,7 @@ export function createApp() {
   const app = express();
   app.use(helmet());
   app.use(cors());
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "3mb" }));
 
   const otpLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -47,6 +48,7 @@ export function createApp() {
   app.use("/api/v1", attendanceRouter);
   app.use("/api/v1", leaveRouter);
   app.use("/api/v1", noticesRouter);
+  app.use("/api/v1", brandingRouter);
   app.use("/api/v1", notificationsRouter);
   app.use("/api/v1", examsRouter);
   app.use("/api/v1", opsRouter);

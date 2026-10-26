@@ -12,9 +12,27 @@ export async function saveSession(session: SessionPayload) {
 }
 
 export async function loadSession(): Promise<SessionPayload | null> {
-  const raw = await SecureStore.getItemAsync(SESSION);
-  if (!raw) return null;
-  return JSON.parse(raw) as SessionPayload;
+  try {
+    const raw = await SecureStore.getItemAsync(SESSION);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SessionPayload> | null;
+    const membership = parsed?.membership;
+    if (
+      !parsed ||
+      typeof parsed.accessToken !== "string" ||
+      typeof parsed.refreshToken !== "string" ||
+      !membership ||
+      typeof membership.membershipId !== "string" ||
+      typeof membership.role !== "string"
+    ) {
+      await clearSession();
+      return null;
+    }
+    return parsed as SessionPayload;
+  } catch {
+    await clearSession().catch(() => undefined);
+    return null;
+  }
 }
 
 export async function clearSession() {

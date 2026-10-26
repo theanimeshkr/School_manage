@@ -92,7 +92,7 @@ export function LeaveCreateScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40 },
   lead: { color: "#64748B", marginBottom: 12, fontSize: 15 },
   error: { color: "#B91C1C", marginBottom: 8 },

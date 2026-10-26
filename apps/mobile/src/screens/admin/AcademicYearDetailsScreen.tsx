@@ -177,14 +177,14 @@ export function AcademicYearDetailsScreen({ academicYearId }: { academicYearId: 
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40 },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     gap: 12,
   },
   card: { backgroundColor: "#fff", borderRadius: 12, padding: 16, marginBottom: 16 },

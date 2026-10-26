@@ -14,8 +14,19 @@ Mobile-only school management platform: one Expo Android APK (student, teacher, 
 2. Copy env is already at `apps/api/.env` for local development
 3. Install: `npm install`
 4. Migrate + seed: `npm run db:migrate` then `npm run db:seed`
-5. API: `npm run dev:api` (http://localhost:4000)
-6. Mobile: `npm run dev:mobile`
+5. API: `npm run dev:api` (listens on `0.0.0.0:4000`; health at http://localhost:4000/health)
+6. Mobile: set `apps/mobile/.env` → `EXPO_PUBLIC_API_URL=http://<your-LAN-IP>:4000` (not localhost on a physical phone), then `npm run dev:mobile`. Restart Expo with cache clear after changing that URL (`npx expo start -c` from `apps/mobile`).
+
+### Institution background
+
+Administrators upload a JPEG, PNG, or WebP (max 1.5 MB) from **Account**. The file is stored outside PostgreSQL. Default driver is local disk:
+
+```
+STORAGE_DRIVER=local
+STORAGE_LOCAL_DIR=uploads/branding
+```
+
+`uploads/` is gitignored. Set `STORAGE_DRIVER=cloudinary` only after `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` are configured. Those values are never sent to the app. Authenticated users load the image for their own school membership; other roles cannot change it.
 
 ### Demo accounts (DEVELOPMENT ONLY)
 

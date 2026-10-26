@@ -18,7 +18,7 @@ import type { NoticeItem } from "../../types/notice";
 import type { TeacherDashboard } from "../../types/teacher";
 import type { TimetableSlot, TimetableView } from "../../types/timetable";
 
-export function TeacherDashboardScreen({ onLogout }: { onLogout: () => void }) {
+export function TeacherDashboardScreen() {
   const navigation = useNavigation();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -76,7 +76,7 @@ export function TeacherDashboardScreen({ onLogout }: { onLogout: () => void }) {
 
   const weekday = useMemo(() => todayWeekday(timeZone), [timeZone]);
   const todayEntries: TimetableSlot[] = useMemo(() => {
-    const day = timetable?.days.find((row) => row.weekday === weekday);
+    const day = timetable?.days?.find((row) => row.weekday === weekday);
     return day?.entries ?? [];
   }, [timetable, weekday]);
 
@@ -190,11 +190,11 @@ export function TeacherDashboardScreen({ onLogout }: { onLogout: () => void }) {
           ) : (
             todayEntries.slice(0, 5).map((entry, index) => (
               <View key={entry.id} style={[styles.classRow, index === 0 && styles.rowFirst]}>
-                <Text style={styles.classTime}>{formatClockTime(entry.period.startTime)}</Text>
+                <Text style={styles.classTime}>{formatClockTime(entry.period?.startTime ?? "")}</Text>
                 <View style={styles.classBody}>
-                  <Text style={styles.classSubject}>{entry.subject.name}</Text>
+                  <Text style={styles.classSubject}>{entry.subject?.name ?? "Class"}</Text>
                   <Text style={styles.classMeta}>
-                    {entry.class.name} • Section {entry.section.name}
+                    {entry.class?.name ?? "Class"} • Section {entry.section?.name ?? ""}
                   </Text>
                 </View>
               </View>
@@ -204,26 +204,26 @@ export function TeacherDashboardScreen({ onLogout }: { onLogout: () => void }) {
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>My classes</Text>
-          {dashboard.assignments.length === 0 ? (
+          { (dashboard.assignments ?? []).length === 0 ? (
             <Text style={styles.empty}>No teaching assignments yet.</Text>
           ) : (
-            dashboard.assignments.slice(0, 6).map((row, index) => (
+            (dashboard.assignments ?? []).slice(0, 6).map((row, index) => (
               <View
-                key={`${row.subject.name}-${row.class.name}-${row.section.name}-${index}`}
+                key={`${row.subject?.name ?? "subject"}-${row.class?.name ?? "class"}-${row.section?.name ?? "section"}-${index}`}
                 style={[styles.assignmentRow, index === 0 && styles.rowFirst]}
               >
                 <Text style={styles.assignmentTitle}>
-                  {row.class.name} • {row.section.name}
+                  {row.class?.name ?? "Class"} • {row.section?.name ?? "Section"}
                 </Text>
-                <Text style={styles.assignmentMeta}>{row.subject.name}</Text>
+                <Text style={styles.assignmentMeta}>{row.subject?.name ?? "Subject"}</Text>
               </View>
             ))
           )}
-          {dashboard.assignments.length > 0 ? (
+          {(dashboard.assignments ?? []).length > 0 ? (
             <Text style={styles.summaryLine}>
-              {dashboard.summary.subjects} subject
-              {dashboard.summary.subjects === 1 ? "" : "s"} · {dashboard.summary.sections} section
-              {dashboard.summary.sections === 1 ? "" : "s"}
+              {dashboard.summary?.subjects ?? 0} subject
+              {(dashboard.summary?.subjects ?? 0) === 1 ? "" : "s"} · {dashboard.summary?.sections ?? 0} section
+              {(dashboard.summary?.sections ?? 0) === 1 ? "" : "s"}
             </Text>
           ) : null}
         </View>
@@ -253,30 +253,21 @@ export function TeacherDashboardScreen({ onLogout }: { onLogout: () => void }) {
             ))
           )}
         </Pressable>
-
-        <Pressable
-          style={styles.logout}
-          onPress={onLogout}
-          accessibilityRole="button"
-          accessibilityLabel="Log out"
-        >
-          <Text style={styles.logoutText}>Log out</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#F1F5F9" },
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  safe: { flex: 1, backgroundColor: "transparent" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40 },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     gap: 8,
   },
   muted: { color: "#64748B", textAlign: "center" },
@@ -332,7 +323,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "#F1F5F9",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 8,
@@ -393,13 +384,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   primaryBtnText: { color: "#fff", fontWeight: "600" },
-  logout: {
-    marginTop: 8,
-    minHeight: 48,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FEE2E2",
-  },
-  logoutText: { color: "#991B1B", fontWeight: "700" },
 });

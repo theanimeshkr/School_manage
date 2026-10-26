@@ -172,9 +172,9 @@ export function EditStudentScreen({ studentId }: { studentId: string }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   content: { padding: 16, paddingBottom: 40 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F1F5F9", gap: 8 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "transparent", gap: 8 },
   muted: { color: "#64748B" },
   error: { color: "#B91C1C", marginBottom: 12, fontSize: 15 },
   label: { fontSize: 14, fontWeight: "600", color: "#334155", marginBottom: 6, marginTop: 12 },

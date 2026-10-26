@@ -1,3 +1,5 @@
+import { clearSession, getRefreshToken, saveSession } from "./session";
+
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://127.0.0.1:4000";
 
 export type SessionPayload = {
@@ -13,19 +15,80 @@ export type SessionPayload = {
   };
 };
 
-async function request(path: string, init: RequestInit = {}, accessToken?: string) {
+let refreshInFlight: Promise<SessionPayload | null> | null = null;
+let onSessionChange: ((session: SessionPayload | null) => void) | null = null;
+
+export function bindSessionListener(listener: ((session: SessionPayload | null) => void) | null) {
+  onSessionChange = listener;
+}
+
+/** One refresh at a time so a second caller cannot revoke the token the first caller just issued. */
+export function refreshStoredSession() {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const refreshToken = await getRefreshToken();
+      if (!refreshToken) return null;
+      const data = (await request(
+        "/api/v1/auth/refresh",
+        { method: "POST", body: JSON.stringify({ refreshToken }) },
+        undefined,
+        false,
+      )) as { session?: SessionPayload };
+      if (!data.session?.accessToken || !data.session.refreshToken) return null;
+      await saveSession(data.session);
+      onSessionChange?.(data.session);
+      return data.session;
+    })().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function request(
+  path: string,
+  init: RequestInit = {},
+  accessToken?: string,
+  allowRefresh = true,
+) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(init.headers as Record<string, string> | undefined),
   };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const timeout = AbortSignal.timeout?.(20000);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { ...init, headers, signal: timeout });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("The school server took too long to respond.");
+    }
+    if (error instanceof Error && error.message === "Network request failed") {
+      throw new Error("Could not reach the school server. Check your connection.");
+    }
+    throw new Error(error instanceof Error ? error.message : "Could not reach the school server.");
+  }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && accessToken && allowRefresh) {
+    try {
+      const next = await refreshStoredSession();
+      if (next) return request(path, init, next.accessToken, false);
+    } catch {
+      /* fall through and sign out */
+    }
+    await clearSession().catch(() => undefined);
+    onSessionChange?.(null);
+    throw new Error("Your session expired. Sign in again.");
+  }
   if (!res.ok) {
-    const message = data?.error?.message ?? "Request failed";
+    const message =
+      data && typeof data === "object" && data.error && typeof data.error.message === "string"
+        ? data.error.message
+        : "Request failed";
     throw new Error(message);
   }
-  return data;
+  return data ?? {};
 }
 
 export const api = {
@@ -52,10 +115,12 @@ export const api = {
     }) as Promise<{ session: SessionPayload }>,
 
   refresh: (refreshToken: string) =>
-    request("/api/v1/auth/refresh", {
-      method: "POST",
-      body: JSON.stringify({ refreshToken }),
-    }) as Promise<{ session: SessionPayload }>,
+    request(
+      "/api/v1/auth/refresh",
+      { method: "POST", body: JSON.stringify({ refreshToken }) },
+      undefined,
+      false,
+    ) as Promise<{ session: SessionPayload }>,
 
   me: (accessToken: string) => request("/api/v1/auth/me", { method: "GET" }, accessToken),
 
@@ -64,12 +129,19 @@ export const api = {
       "/api/v1/auth/logout",
       { method: "POST", body: JSON.stringify({ refreshToken }) },
       accessToken,
+      false,
     ),
 
   get: (path: string, accessToken: string) => request(path, { method: "GET" }, accessToken),
 
   post: (path: string, body: unknown, accessToken: string) =>
     request(path, { method: "POST", body: JSON.stringify(body) }, accessToken),
+
+  put: (path: string, body: unknown, accessToken: string) =>
+    request(path, { method: "PUT", body: JSON.stringify(body) }, accessToken),
+
+  delete: (path: string, accessToken: string) =>
+    request(path, { method: "DELETE" }, accessToken),
 
   adminDashboard: (accessToken: string) =>
     request("/api/v1/admin/dashboard", { method: "GET" }, accessToken) as Promise<{
@@ -770,4 +842,35 @@ export const api = {
     request("/api/v1/notifications/read-all", { method: "POST" }, accessToken) as Promise<{
       updated: number;
     }>,
+
+  listExams: (accessToken: string) =>
+    request("/api/v1/exams", { method: "GET" }, accessToken) as Promise<{
+      exams: Array<{
+        id: string;
+        name: string;
+        status: "DRAFT" | "OPEN" | "PUBLISHED" | "LOCKED";
+        startsOn: string | null;
+        endsOn: string | null;
+        academicYearId: string;
+        papers: Array<{ id: string; subject?: { name: string }; class?: { name: string } }>;
+      }>;
+    }>,
+
+  createExam: (
+    accessToken: string,
+    body: { academicYearId: string; name: string; startsOn?: string; endsOn?: string },
+  ) =>
+    request("/api/v1/exams", { method: "POST", body: JSON.stringify(body) }, accessToken) as Promise<{
+      exam: { id: string; name: string; status: string };
+    }>,
+
+  setExamStatus: (
+    accessToken: string,
+    examId: string,
+    status: "DRAFT" | "OPEN" | "PUBLISHED" | "LOCKED",
+  ) =>
+    request(`/api/v1/exams/${examId}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    }, accessToken),
 };

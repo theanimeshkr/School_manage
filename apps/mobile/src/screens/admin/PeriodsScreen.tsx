@@ -141,7 +141,7 @@ export function PeriodsScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#F1F5F9" },
+  wrap: { flex: 1, backgroundColor: "transparent" },
   headerAction: { color: "#0F172A", fontWeight: "700", fontSize: 16 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 16, paddingBottom: 8 },
   chip: {
